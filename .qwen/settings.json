@@ -8,7 +8,9 @@
       "Bash(curl *)",
       "Bash(\"%localappdata%\\programs\\ollama\\ollama.exe\" *)",
       "Bash(where *)",
-      "Bash(gh *)"
+      "Bash(gh *)",
+      "Bash(git remote *)",
+      "Bash(git push *)"
     ]
   },
   "$version": 4
