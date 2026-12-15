@@ -56,7 +56,7 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 |---|---|---|---|
 | P1 | PASS | P1 commit | config SSOT + scaffold; profile prints hetzner_docker |
 | P2 | PASS | P2 commit | 19 adapter/pricing tests green; fail-closed taxonomy verified |
-| P3 | pending | — | |
+| P3 | PASS | P3 commit | 19 runtime tests green; hardened spec, both stats providers, cgroup+docker enforcement paths |
 | P4 | pending | — | |
 | P5 | pending | — | |
 | P6 | pending | — | |
