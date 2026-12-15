@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets / local state
+.env
+data/
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# Misc
+.DS_Store
+*.log

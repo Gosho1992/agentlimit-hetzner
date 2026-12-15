@@ -1,0 +1,66 @@
+# AgentLimit — Legacy Parity Checklist
+
+Tick items as they are implemented and verified. Nothing may be lost.
+Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
+
+## Legacy features
+
+- [ ] 1. Session lifecycle API: create/list/get/pause/resume/kill + SSE event stream.
+- [ ] 2. Agent orchestrator with pre-call inference reservation, retries, spend caps.
+- [ ] 3. Intervention ladder ALERT@70% / RECOMMEND@80% / THROTTLE@85% / PAUSE@95% /
+      KILL@100% of max(cpu, memory, tokens, wall-clock, dollars), sampled every 500 ms.
+- [ ] 4. cgroup v2 enforcement: throttle via cpu.max rewrite, pause via cgroup freeze,
+      kill via cgroup.kill, plus independent termination verification
+      (container gone, cgroup gone, processes gone).
+- [ ] 5. Containment probe: network isolation, secret exposure, host paths,
+      input permissions, guest identity.
+- [ ] 6. Evidence ledger: SHA-256 hash chain + Ed25519 signatures, terminal-event
+      protection; offline verifier CLI; tamper-demo endpoint.
+- [ ] 7. React dashboard: live session view, intervention timeline, evidence viewer,
+      demo scenarios (useful work, runaway agent, retry loop, memory pressure).
+- [ ] 8. Auth: access token → HttpOnly cookie; login rate limiting.
+- [ ] 9. Global caps: concurrent sessions, sessions/hour, tokens/day; guest mode.
+- [ ] 10. Test suite: unit + real-Docker integration.
+
+## Mandatory fixes
+
+- [ ] F1. Provider-agnostic inference (openai/qwen/anthropic/ollama/openrouter),
+      env-driven, startup health check, generic pricing registry; 401/429/timeout →
+      INFERENCE_FAILED, never closed clean=True.
+- [ ] F2. Hardened Docker primary runtime: network=none, read-only rootfs, sized
+      tmpfs /tmp + /workspace (rw,nosuid,nodev,noexec), cap_drop=ALL,
+      no-new-privileges, custom seccomp file, AppArmor on Linux, user=nobody,
+      environment={}, mem/cpu/pids limits, no bind mounts, no docker.sock.
+- [ ] F3. Cross-platform governance: StatsProvider interface with CgroupV2 (Linux)
+      and DockerStats (dev) providers; pause = freeze/docker pause; kill verified
+      everywhere; governor demonstrably works on the Windows dev machine.
+- [ ] F4. Readiness profile DEPLOYMENT_PROFILE=hetzner_docker; /ready checks Docker
+      daemon, cgroup controllers (Linux) or Docker Desktop (dev), seccomp file,
+      signing key, ledger dir writable, LLM health, ACCESS_TOKEN ≥ 24 chars;
+      no KVM/microsandbox checks.
+- [ ] F5. Single source of truth for defaults (cpu budget 30 s in config, API,
+      frontend).
+- [ ] F6. Honest branding: zero Vultr references except optional legacy adapter;
+      UI labels runtime "Hardened Docker (shared-kernel)"; no microVM-equivalence
+      claims; evidence exports carry runtime_class.
+- [ ] F7. Demonstrability: scripts/demo_runaway.py CPU-burning workload needs NO LLM
+      (direct code-execution mode); ALERT→KILL deterministic in dev; integration
+      test asserts ladder transitions in the ledger.
+- [ ] F8. Fail-closed everywhere: 5 consecutive governor errors → KILL; watchdog
+      kills on 15 s heartbeat stall; inference revoked during kill; every
+      intervention records requested / applied / verified separately.
+
+## Phase log
+
+| Phase | Status | Commit | Notes |
+|---|---|---|---|
+| P1 | PASS | P1 commit | config SSOT + scaffold; profile prints hetzner_docker |
+| P2 | pending | — | |
+| P3 | pending | — | |
+| P4 | pending | — | |
+| P5 | pending | — | |
+| P6 | pending | — | |
+| P7 | pending | — | |
+| P8 | pending | — | |
+| P9 | pending | — | |
+| P10 | pending | — | |
