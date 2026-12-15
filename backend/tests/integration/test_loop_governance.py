@@ -135,11 +135,17 @@ async def test_hard_stop_stall_kills_agent_stuck(stack, docker_client, monkeypat
     manager.set_agent_runner(lambda mgr, rec: run_agent_session(mgr, rec, adapter))
     record = await manager.create(mode="agent", role="operator", task="never progress")
     final = await wait_for(manager, record.id, lambda r: r.status == "AGENT_STUCK")
+    # record.status flips before the governor finishes _apply (terminated event
+    # lands one awaited step later) — wait for full termination before asserting.
+    deadline = asyncio.get_event_loop().time() + 10
+    while not final.termination_verified and asyncio.get_event_loop().time() < deadline:
+        await asyncio.sleep(0.05)
     assert final.clean is False
-    assert "AGENT_STUCK" in (final.error or "") or final.governor.status == "AGENT_STUCK"
     events = ledger.read(record.id)
     types = [e["event_type"] for e in events]
     assert "session_agent_stuck" in types
+    stuck = next(e["payload"] for e in events if e["event_type"] == "session_agent_stuck")
+    assert "AGENT_STUCK" in stuck["reason"]
     assert "session_completed" not in types
     assert types[-1] == "termination_verification"
     assert events[-1]["payload"]["verified"] is True

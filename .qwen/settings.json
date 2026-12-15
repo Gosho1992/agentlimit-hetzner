@@ -4,7 +4,9 @@
       "Bash(python *)",
       "Bash(npm run *)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(curl *)",
+      "Bash(\"%localappdata%\\programs\\ollama\\ollama.exe\" *)"
     ]
   },
   "$version": 4

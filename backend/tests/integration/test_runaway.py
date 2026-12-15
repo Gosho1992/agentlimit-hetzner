@@ -55,6 +55,11 @@ async def test_runaway_ladder_recorded_in_ledger(stack, docker_client):
         budget_overrides={"cpu_seconds": 4.0, "wall_seconds": 8.0},
     )
     await wait_status(manager, record.id, "KILLED")
+    # Status flips when session_killed is appended; termination_verification
+    # lands one awaited step later — wait for it instead of racing the ledger.
+    deadline = asyncio.get_event_loop().time() + 10
+    while not record.termination_verified and asyncio.get_event_loop().time() < deadline:
+        await asyncio.sleep(0.05)
     events = ledger.read(record.id)
     assert ladder_from_events(events) == ["ALERT", "RECOMMEND", "THROTTLE", "PAUSE", "KILL"]
     throttle = next(e["payload"] for e in events if e["event_type"] == "intervention" and e["payload"]["level"] == "THROTTLE")

@@ -138,8 +138,29 @@ Design notes / deviations:
   (SPEC §7) — test helper reads both.
 
 Ollama installer download (user-approved, for retry_loop): first attempt failed
-at ~95% (curl exit 18, partial file 1,929,379,840 of ~2,040,109,465 bytes);
-resumed with `curl -C -`. Not installed yet; retry_loop demo still pending.
+at ~95% (curl exit 18, partial file 1,929,379,840 of 2,044,830,112 bytes);
+resumed with `curl -C -`, completed, size verified byte-exact, silent install
+OK; llama3.2 pulled (2.0 GB, sha256 verified by ollama).
+
+## retry_loop live proof — 2026-12-15 (real ollama/llama3.2 + hardened Docker)
+
+`python backend/scripts/demo_retry_loop.py` → **RETRY_LOOP DEMO PASS**.
+Session fc396961d18d4f55: status KILLED, verified termination, 2 successful
+inference calls, ladder ALERT→RECOMMEND→THROTTLE→PAUSE in the ledger, then
+KILL on pause-grace expiry; evidence chain verified (17 records).
+`/ready` now fully green: `ready:true`, `llm_health: ollama/llama3.2 ok`.
+
+Honest observations:
+- Attempt 1 ended COMPLETED (clean): llama3.2 chose to finish despite the
+  looping task. RETRY_TASK was strengthened to an explicit stress test that
+  forbids the finish action (scenario intent unchanged: loop until governed).
+- The ladder fired on the **CPU** dimension (prime-sieve exec; ratio 0.954 at
+  kill), not tokens — local CPU-only inference is slow, so only 2 calls fit
+  before the 30 s CPU budget drove the ladder. ollama is $0, so dollars never
+  moves. The demo accepts KILLED or BUDGET_EXCEEDED (the spend-cap safeguard
+  reserves ahead, so it fires before tokens reach 100%).
+- Demo driver reads ACCESS_TOKEN from .env in-process when --token is omitted;
+  the secret never appears on the command line or in output.
 
 Remaining waivers (unchanged, by design):
 - AppArmor enforcement: Linux-only; profile shipped, loaded by install_hetzner.sh.
@@ -148,6 +169,7 @@ Remaining waivers (unchanged, by design):
 - Python 3.13 local vs 3.11 target (code is 3.11-compatible; installer uses 3.11).
 - `package-lock.json` > 400 lines (machine-generated).
 - `llm_health` WARN until a provider is configured/running (fail-closed by design).
+  **CLOSED 2026-12-15**: ollama installed locally, llama3.2 pulled, /ready all green.
 
 ## Notes
 

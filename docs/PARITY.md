@@ -22,6 +22,8 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
       protection; offline verifier CLI; tamper-demo endpoint.
 - [x] 7. React dashboard: live session view, intervention timeline, evidence viewer,
       demo scenarios (useful work, runaway agent, retry loop, memory pressure).
+      (retry_loop live PASS vs real ollama/llama3.2 on hardened Docker 2026-12-15:
+      KILLED, verified termination, ALERT→RECOMMEND→THROTTLE→PAUSE in ledger)
 - [x] 8. Auth: access token → HttpOnly cookie; login rate limiting.
 - [x] 9. Global caps: concurrent sessions, sessions/hour, tokens/day; guest mode.
 - [x] 10. Test suite: unit + real-Docker integration.
