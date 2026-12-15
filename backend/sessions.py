@@ -15,12 +15,12 @@ from datetime import datetime, timezone
 from backend.config import Settings, settings as default_settings
 from backend.evidence.ledger import EvidenceLedger
 from backend.governance.engine import Governor
-from backend.governance.thresholds import STATUS_FOR_LEVEL, Budgets, UsageCounters
+from backend.governance.thresholds import Budgets, UsageCounters
 from backend.governance.watchdog import Watchdog
 from backend.runtime.base import Runtime, RuntimeGoneError
-
-ACTIVE_STATES = frozenset({"PENDING", "RUNNING", "ALERT", "RECOMMEND", "THROTTLED", "PAUSED"})
-TERMINAL_STATES = frozenset({"KILLED", "COMPLETED", "INFERENCE_FAILED", "FAILED"})
+from backend.session_events import handle_governor_event, record_action as route_action
+from backend.session_events import record_inference_revocation
+from backend.session_states import ACTIVE_STATES, TERMINAL_EVENT_FOR_STATUS, TERMINAL_STATES
 
 
 class CapsExceeded(Exception):
@@ -263,11 +263,7 @@ class SessionManager:
         if record.governor:
             await record.governor.stop()
             self.watchdog.unregister(record.id)
-        event_type = {
-            "COMPLETED": "session_completed",
-            "FAILED": "session_failed",
-            "INFERENCE_FAILED": "session_inference_failed",
-        }[status]
+        event_type = TERMINAL_EVENT_FOR_STATUS[status]
         await self.ledger.append(record.id, event_type, {"clean": clean, "error": error})
         record.terminal_recorded = True
         if record.handle is not None and not record.termination_verified:
@@ -286,51 +282,10 @@ class SessionManager:
         self.broadcast(record, "state", {"status": status, "clean": clean, "error": error})
 
     async def _on_governor_event(self, record: SessionRecord, event_type: str, payload: dict) -> None:
-        if event_type == "usage":
-            self.broadcast(record, "usage", payload)
-            return
-        if event_type == "intervention":
-            level = payload.get("level")
-            if record.status in TERMINAL_STATES or record.terminal_recorded:
-                self.broadcast(record, "intervention", payload)
-                return
-            if level == "KILL":
-                await self._record_inference_revocation(record)
-                record.status = "KILLED"
-                record.clean = False
-                record.revoked.set()
-                await self.ledger.append(record.id, "session_killed", payload)
-                record.terminal_recorded = True
-            elif level == "PAUSE":
-                record.status = "PAUSED"
-                await self.ledger.append(record.id, "pause", payload)
-            elif level == "RESUME":
-                record.status = "RUNNING"
-                await self.ledger.append(record.id, "resume", payload)
-            else:
-                record.status = STATUS_FOR_LEVEL.get(level, record.status)
-                await self.ledger.append(record.id, "intervention", payload)
-            self.broadcast(record, "intervention", payload)
-            return
-        if event_type == "state":
-            if record.status not in TERMINAL_STATES and not record.terminal_recorded:
-                record.status = payload["status"]
-                await self.ledger.append(record.id, "state_change", payload)
-            self.broadcast(record, "state", payload)
-            return
-        if event_type == "terminated":
-            if not record.termination_verified:
-                await self.ledger.append(record.id, "termination_verification", payload)
-                record.termination_verified = True
-            self.broadcast(record, "terminated", payload)
-            if record.exec_task and not record.exec_task.done():
-                record.exec_task.cancel()
-            self.watchdog.unregister(record.id)
-            return
-        if event_type == "governor_error":
-            if record.status not in TERMINAL_STATES and not record.terminal_recorded:
-                await self.ledger.append(record.id, "governor_error", payload)
-            self.broadcast(record, "governor_error", payload)
+        await handle_governor_event(self, record, event_type, payload)
+
+    async def record_action(self, record: SessionRecord, action) -> None:
+        await route_action(self, record, action)
 
     async def _watchdog_kill(self, session_id: str, reason: str) -> None:
         record = self.sessions.get(session_id)
@@ -361,14 +316,7 @@ class SessionManager:
         return record
 
     async def _record_inference_revocation(self, record: SessionRecord) -> None:
-        """F8: inference revoked during kill is evidenced BEFORE the terminal event."""
-        if record.inference_in_flight:
-            record.inference_in_flight = False
-            await self.ledger.append(
-                record.id,
-                "inference_call",
-                {"ok": True, "revoked": True, "note": "inference revoked during kill; result discarded"},
-            )
+        await record_inference_revocation(self, record)
 
     async def kill(self, session_id: str, reason: str = "operator kill") -> SessionRecord:
         record = self.sessions.get(session_id)

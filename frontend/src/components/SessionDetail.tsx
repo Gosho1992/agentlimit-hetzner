@@ -30,7 +30,7 @@ export default function SessionDetail({
   onKill,
 }: Props) {
   const ratios = session.governor?.ratios ?? {};
-  const terminal = ["KILLED", "COMPLETED", "INFERENCE_FAILED", "FAILED"].includes(
+  const terminal = ["KILLED", "COMPLETED", "INFERENCE_FAILED", "FAILED", "AGENT_STUCK", "BUDGET_EXCEEDED"].includes(
     session.status
   );
   return (

@@ -9,7 +9,7 @@ import SessionList from "./components/SessionList";
 import SessionDetail from "./components/SessionDetail";
 import EvidenceViewer from "./components/EvidenceViewer";
 
-const TERMINAL = ["KILLED", "COMPLETED", "INFERENCE_FAILED", "FAILED"];
+const TERMINAL = ["KILLED", "COMPLETED", "INFERENCE_FAILED", "FAILED", "AGENT_STUCK", "BUDGET_EXCEEDED"];
 const LEVEL_STATUS: Record<string, string> = {
   ALERT: "ALERT",
   RECOMMEND: "RECOMMEND",

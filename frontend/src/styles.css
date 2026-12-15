@@ -98,7 +98,7 @@ aside, .content > div, .session-detail, .evidence {
 .status-alert { background: #3a331d; color: var(--warn); }
 .status-recommend, .status-throttled { background: #3a2a1d; color: var(--orange); }
 .status-paused { background: #1d2a3a; color: var(--pause); }
-.status-killed, .status-failed, .status-inference_failed { background: #3a1d1d; color: var(--danger); }
+.status-killed, .status-failed, .status-inference_failed, .status-agent_stuck, .status-budget_exceeded { background: #3a1d1d; color: var(--danger); }
 .status-pending { background: #26263a; color: var(--muted); }
 
 .clean-chip { color: var(--ok); font-size: 12px; }

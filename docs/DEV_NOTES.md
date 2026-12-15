@@ -109,6 +109,38 @@ NOT installed on this machine (no binary on PATH or in common install dirs;
 localhost:11434 refuses connections). Awaiting user decision: install ollama +
 pull llama3.2, or configure a keyed provider in `.env` (user fills secrets).
 
+## P11 — loop & no-progress detection (2026-12-15)
+
+Extended the governance engine (no rewrite). New: `governance/actions.py`,
+`governance/loop_detector.py`, `session_states.py`, `session_events.py`
+(event routing split out of `sessions.py` to honor the 400-line rule),
+`tests/unit/test_loop_detector.py`, `tests/integration/test_loop_governance.py`.
+Config SSOT gained `loop_*` knobs; frontend TERMINAL lists + CSS recognize the
+new end-states.
+
+Results: unit gate **11 passed**; real-Docker integration gate **4 passed**
+(fake provider, no LLM needed); full suite **112 passed**; `tsc --noEmit` +
+`vite build` green.
+
+Design notes / deviations:
+- `BUDGET_EXCEEDED` replaces `KILLED` for the orchestrator spend-cap path; the
+  existing spend-cap unit test was updated to the new canonical end-state
+  (behavior unchanged: kill before call, verified termination).
+- `KILL_VERIFIED` is not a new literal state: `KILLED` + `termination_verification`
+  already provides verified-termination semantics; renaming would break the
+  API/frontend contract. `AGENT_STUCK` is distinct, as required.
+- Fingerprints are SHA-256 over canonical JSON; raw args/results never enter
+  records, detections, or the ledger (unit-asserted).
+- Two test-harness bugs found and fixed during the gate (product unaffected):
+  confidence float rounding (0.7+0.1), and the medium-confidence test's
+  two-code alternation accidentally forming a ping-pong cycle (now a 3-code
+  cycle). PAUSE interventions are ledger event type `pause`, not `intervention`
+  (SPEC §7) — test helper reads both.
+
+Ollama installer download (user-approved, for retry_loop): first attempt failed
+at ~95% (curl exit 18, partial file 1,929,379,840 of ~2,040,109,465 bytes);
+resumed with `curl -C -`. Not installed yet; retry_loop demo still pending.
+
 Remaining waivers (unchanged, by design):
 - AppArmor enforcement: Linux-only; profile shipped, loaded by install_hetzner.sh.
 - Cgroup v2 write enforcement: exercised on Linux hosts; Docker Desktop dev uses

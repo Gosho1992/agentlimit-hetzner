@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
+from backend.governance.actions import ActionRecord, fingerprint
 from backend.governance.thresholds import UsageCounters
 from backend.inference.adapter import InferenceError, InferenceResult, LLMAdapter
 from backend.inference.pricing import estimate_cost
@@ -63,6 +65,8 @@ async def run_agent_session(
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": record.task},
     ]
+    last_result_fp: str | None = None
+    last_action_id: str | None = None
     try:
         for _step in range(MAX_STEPS):
             if record.revoked.is_set():
@@ -79,7 +83,10 @@ async def run_agent_session(
                     record.id, "inference_reserved",
                     {"tokens": prompt_est + CALL_MAX_TOKENS, "dollars": reserved_dollars, "rejected": True},
                 )
-                await manager.kill(record.id, "spend cap: reservation would exceed budget")
+                await manager.finish(
+                    record, "BUDGET_EXCEEDED", clean=False,
+                    error="spend cap: reservation would exceed budget",
+                )
                 return
             await ledger.append(
                 record.id, "inference_reserved",
@@ -125,6 +132,15 @@ async def run_agent_session(
                 continue
             if action["action"] == "finish":
                 await ledger.append(record.id, "exec_result", {"finish_summary": action["summary"]})
+                await manager.record_action(record, ActionRecord(
+                    session_id=record.id, agent_id=record.id, step_number=_step + 1,
+                    tool_name="finish",
+                    args_fingerprint=fingerprint(action["summary"]),
+                    result_fingerprint=fingerprint(action["summary"]),
+                    state_change=True, tokens_used=result.usage.total_tokens,
+                    cost_usd=result.cost_usd, execution_time_seconds=0.0,
+                    parent_action_id=last_action_id, timestamp=time.time(),
+                ))
                 await manager.finish(record, "COMPLETED", clean=True)
                 return
             exec_result = await manager.runtime.exec_code(
@@ -137,6 +153,22 @@ async def run_agent_session(
                 "timed_out": exec_result.timed_out,
                 "duration_ms": exec_result.duration_ms,
             }
+            result_fp = fingerprint({
+                "exit_code": exec_result.exit_code, "stdout": exec_result.stdout,
+                "stderr": exec_result.stderr, "timed_out": exec_result.timed_out,
+            })
+            await manager.record_action(record, ActionRecord(
+                session_id=record.id, agent_id=record.id, step_number=_step + 1,
+                tool_name="execute_code",
+                args_fingerprint=fingerprint(action["code"]),
+                result_fingerprint=result_fp,
+                state_change=last_result_fp is None or result_fp != last_result_fp,
+                tokens_used=result.usage.total_tokens, cost_usd=result.cost_usd,
+                execution_time_seconds=exec_result.duration_ms / 1000.0,
+                parent_action_id=last_action_id, timestamp=time.time(),
+            ))
+            last_result_fp = result_fp
+            last_action_id = f"{record.id}:{_step + 1}"
             if record.status not in TERMINAL_STATES:
                 await ledger.append(record.id, "exec_result", payload)
                 manager.broadcast(record, "exec", payload)

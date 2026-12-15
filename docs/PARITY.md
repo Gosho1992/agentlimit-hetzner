@@ -75,3 +75,4 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P8 | PASS | P8 commit | real-Docker runaway/pause/kill/memory tests passed 2026-12-15; live demo PASS |
 | P9 | PASS | P9 commit | tsc --noEmit + vite build green; dist served at /; /api/scenarios catalog verified; 88 unit tests |
 | P10 | PASS | P10 commit | bash -n via Git bash OK; day1_gate --dev GATE PASS (12 checks, 3 honest WARN: docker/llm absent) |
+| P11 | PASS | P11 commit | loop & no-progress detection: 11 detector unit tests + 4 real-Docker loop-governance integration tests; full suite 112 passed; tsc + vite build green; SPEC §11 addendum |

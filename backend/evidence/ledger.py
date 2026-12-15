@@ -22,7 +22,10 @@ from nacl.utils import random as nacl_random
 GENESIS_PREV_HASH = "0" * 64
 
 TERMINAL_EVENTS = frozenset(
-    {"session_completed", "session_killed", "session_inference_failed", "session_failed"}
+    {
+        "session_completed", "session_killed", "session_inference_failed", "session_failed",
+        "session_agent_stuck", "session_budget_exceeded",
+    }
 )
 POST_TERMINAL_ALLOWED = frozenset({"termination_verification"})
 

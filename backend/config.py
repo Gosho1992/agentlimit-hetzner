@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     ladder_pause: float = 0.95
     ladder_kill: float = 1.00
 
+    # Loop & no-progress detection (P11). Adds a signal; resource budgets above
+    # remain independent safeguards.
+    loop_repetition_window: int = 5
+    loop_ping_pong_window: int = 8
+    loop_stall_seconds: float = 30.0
+    loop_max_retries_per_tool: int = 3
+    loop_hard_stop_seconds: float = 120.0
+
     # Global caps + guest mode.
     max_concurrent_sessions: int = 4
     max_sessions_per_hour: int = 20

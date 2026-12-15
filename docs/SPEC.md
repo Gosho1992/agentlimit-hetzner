@@ -318,3 +318,39 @@ forbidden. Same failure blocking twice → stop and ask the user.
 7. No legacy code copied; no Vultr references outside an optional legacy adapter;
    no TODO/placeholder in shipped files; no file > 400 lines.
 8. Final summary table (phase, status, parity closed) + waiver list printed.
+
+---
+
+## 11. Loop & no-progress detection (P11 addendum)
+
+Loop detection **adds a signal**; the resource budget ladder (§3) remains an
+independent safeguard and is never replaced.
+
+- `governance/actions.py`: `ActionRecord` (session/agent/step, tool_name,
+  args/result **fingerprints — SHA-256 hashes only, raw args/outputs never
+  stored**, state_change, tokens, cost, execution time, parent_action_id,
+  timestamp) and `Detection` (detection_type ∈ {repetition, ping_pong,
+  no_progress}, tool_class ∈ {read_only, write, retry, high_impact},
+  confidence 0–1, repeated_signature, pattern, burn rates, message, evidence).
+- `governance/loop_detector.py`: rolling buffer ≤100; classify_tool by keyword
+  (high_impact > retry > write > read_only, default write). Repetition:
+  read-only needs identical results AND N≥`LOOP_REPETITION_WINDOW` (5); write
+  N≥3; high_impact N≥2; retry same tool+args > `LOOP_MAX_RETRIES_PER_TOOL` (3).
+  Ping-pong: two-signature alternation ≥3 cycles within `LOOP_PING_PONG_WINDOW`
+  (8). No-progress: tokens burning with state_change=False ≥
+  `LOOP_STALL_SECONDS` (30); alone caps confidence at 0.7, combined with
+  repetition/ping-pong it may exceed 0.8. Modifiers: high_impact +0.2,
+  write +0.1, read_only −0.2, clamped 0–1.
+- Engine routing: confidence <0.5 → `loop_detected` ledger event (info);
+  0.5–0.8 → RECOMMEND with the detection message; >0.8 → THROTTLE, then PAUSE
+  on recurrence. **Repetition alone never kills.** KILL only when the stall
+  persists ≥ `LOOP_HARD_STOP_SECONDS` (120) with continued burn → end-state
+  `AGENT_STUCK` with verified termination, or when the resource ladder
+  triggers independently.
+- End-states: `AGENT_STUCK` and `BUDGET_EXCEEDED` (orchestrator spend-cap
+  reservation rejection) are terminal, with ledger events `session_agent_stuck`
+  / `session_budget_exceeded`. `KILLED` retains its verified-termination
+  semantics (the KILL_VERIFIED role); it is not renamed.
+- The orchestrator emits one ActionRecord per agent step (`execute_code`,
+  `finish`); state_change = result fingerprint differs from the previous step.
+- All knobs are SSOT fields in `config.py` (`loop_*`).

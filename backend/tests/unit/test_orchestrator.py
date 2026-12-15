@@ -127,10 +127,11 @@ async def test_spend_cap_reservation_kills_before_call(stack):
     record = await manager.create(
         mode="agent", role="operator", task="work", budget_overrides={"dollars": 1e-9}
     )
-    await wait_status(manager, record.id, "KILLED")
+    await wait_status(manager, record.id, "BUDGET_EXCEEDED")
     assert adapter.calls == 0
     reservations = [r["payload"] for r in ledger.read(record.id) if r["event_type"] == "inference_reserved"]
     assert reservations and reservations[0]["rejected"] is True
+    assert "session_budget_exceeded" in [r["event_type"] for r in ledger.read(record.id)]
 
 
 async def test_revoked_during_call_discards_result(stack):

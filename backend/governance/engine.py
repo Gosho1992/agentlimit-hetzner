@@ -13,7 +13,9 @@ import asyncio
 import time
 
 from backend.config import Settings, settings as default_settings
+from backend.governance.actions import ActionRecord, Detection
 from backend.governance.interventions import InterventionRecord, apply_intervention
+from backend.governance.loop_detector import LoopDetector
 from backend.governance.thresholds import (
     LEVEL_ORDER,
     STATUS_FOR_LEVEL,
@@ -57,6 +59,8 @@ class Governor:
         self.paused_at: float | None = None
         self._pause_active = False
         self.interventions: list[InterventionRecord] = []
+        self.loop_detector = LoopDetector(self.cfg)
+        self._loop_escalated = False
         self._task: asyncio.Task | None = None
 
     async def start(self) -> None:
@@ -99,6 +103,16 @@ class Governor:
             self.last_ratios = ratios
             ratio = max_ratio(ratios)
             await self.record_event("usage", {"ratios": ratios, "max_ratio": ratio})
+            stall = self.loop_detector.stall_seconds()
+            if stall >= self.cfg.loop_hard_stop_seconds and self.loop_detector.stall_tokens > 0:
+                await self._apply(
+                    "KILL",
+                    f"AGENT_STUCK: no state change for {stall:.0f}s with continued burn "
+                    f"({self.loop_detector.stall_tokens} tokens)",
+                    ratios,
+                    terminal_state="AGENT_STUCK",
+                )
+                return
             level = level_for(ratio, self.cfg)
             idx = LEVEL_ORDER.index(level)
             record = None
@@ -138,7 +152,29 @@ class Governor:
             and time.monotonic() - self.paused_at > self.cfg.pause_grace_seconds
         )
 
-    async def _apply(self, level: str, reason: str, ratios: dict[str, float]) -> InterventionRecord:
+    async def observe_action(self, action: ActionRecord) -> None:
+        """P11: feed the loop detector; route detections to ledger/interventions."""
+        if self.finished:
+            return
+        detection = self.loop_detector.record_action(action)
+        if detection:
+            await self._on_detection(detection)
+
+    async def _on_detection(self, detection: Detection) -> None:
+        await self.record_event("loop_detected", detection.as_payload())
+        if detection.confidence > 0.8:
+            # Repetition alone never kills: THROTTLE first, PAUSE on recurrence.
+            if not self._loop_escalated:
+                self._loop_escalated = True
+                await self._apply("THROTTLE", detection.message, self.last_ratios)
+            elif not self._pause_active:
+                await self._apply("PAUSE", detection.message, self.last_ratios)
+        elif detection.confidence >= 0.5 and self.level_index <= LEVEL_ORDER.index("RECOMMEND"):
+            await self._apply("RECOMMEND", detection.message, self.last_ratios)
+
+    async def _apply(
+        self, level: str, reason: str, ratios: dict[str, float], terminal_state: str = "KILLED"
+    ) -> InterventionRecord:
         if level == "KILL":
             # Ownership flag: exec/orchestrator must not race a terminal FAILED
             # finish while the governor is mid-kill.
@@ -147,7 +183,10 @@ class Governor:
             self.runtime, self.handle, level, reason, ratios, self.cfg
         )
         self.interventions.append(record)
-        await self.record_event("intervention", record.as_payload())
+        payload = record.as_payload()
+        if level == "KILL":
+            payload["terminal_state"] = terminal_state
+        await self.record_event("intervention", payload)
         self.level_index = max(self.level_index, LEVEL_ORDER.index(level))
         if level == "PAUSE":
             self.paused_at = time.monotonic()
@@ -155,10 +194,13 @@ class Governor:
         if level == "KILL":
             self.finished = True
             self._pause_active = False
-            self.status = "KILLED"
+            self.status = terminal_state
             await self.record_event(
                 "terminated",
-                {"reason": reason, "verified": record.verified, "detail": record.detail},
+                {
+                    "reason": reason, "verified": record.verified, "detail": record.detail,
+                    "terminal_state": terminal_state,
+                },
             )
             return record
         if not record.applied:
