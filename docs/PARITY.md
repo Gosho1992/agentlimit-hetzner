@@ -58,7 +58,7 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P2 | PASS | P2 commit | 19 adapter/pricing tests green; fail-closed taxonomy verified |
 | P3 | PASS | P3 commit | 19 runtime tests green; hardened spec, both stats providers, cgroup+docker enforcement paths |
 | P4 | PASS | P4 commit | 15 governance tests green incl. free-running ALERT→KILL loop on Windows (simulated runtime) |
-| P5 | pending | — | |
+| P5 | PASS | P5 commit | 11 ledger tests green; CLI tamper run: intact exit 0, tampered exit 1 (hash mismatch) |
 | P6 | pending | — | |
 | P7 | pending | — | |
 | P8 | pending | — | |
