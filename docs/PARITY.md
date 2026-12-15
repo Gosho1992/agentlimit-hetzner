@@ -5,21 +5,22 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 
 ## Legacy features
 
-- [ ] 1. Session lifecycle API: create/list/get/pause/resume/kill + SSE event stream.
+- [x] 1. Session lifecycle API: create/list/get/pause/resume/kill + SSE event stream.
 - [ ] 2. Agent orchestrator with pre-call inference reservation, retries, spend caps.
-- [ ] 3. Intervention ladder ALERT@70% / RECOMMEND@80% / THROTTLE@85% / PAUSE@95% /
+- [x] 3. Intervention ladder ALERT@70% / RECOMMEND@80% / THROTTLE@85% / PAUSE@95% /
       KILL@100% of max(cpu, memory, tokens, wall-clock, dollars), sampled every 500 ms.
+      (unit-verified incl. free-running loop on Windows; real-Docker proof in P8)
 - [ ] 4. cgroup v2 enforcement: throttle via cpu.max rewrite, pause via cgroup freeze,
       kill via cgroup.kill, plus independent termination verification
       (container gone, cgroup gone, processes gone).
 - [ ] 5. Containment probe: network isolation, secret exposure, host paths,
       input permissions, guest identity.
-- [ ] 6. Evidence ledger: SHA-256 hash chain + Ed25519 signatures, terminal-event
+- [x] 6. Evidence ledger: SHA-256 hash chain + Ed25519 signatures, terminal-event
       protection; offline verifier CLI; tamper-demo endpoint.
 - [ ] 7. React dashboard: live session view, intervention timeline, evidence viewer,
       demo scenarios (useful work, runaway agent, retry loop, memory pressure).
-- [ ] 8. Auth: access token → HttpOnly cookie; login rate limiting.
-- [ ] 9. Global caps: concurrent sessions, sessions/hour, tokens/day; guest mode.
+- [x] 8. Auth: access token → HttpOnly cookie; login rate limiting.
+- [x] 9. Global caps: concurrent sessions, sessions/hour, tokens/day; guest mode.
 - [ ] 10. Test suite: unit + real-Docker integration.
 
 ## Mandatory fixes
@@ -59,7 +60,7 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P3 | PASS | P3 commit | 19 runtime tests green; hardened spec, both stats providers, cgroup+docker enforcement paths |
 | P4 | PASS | P4 commit | 15 governance tests green incl. free-running ALERT→KILL loop on Windows (simulated runtime) |
 | P5 | PASS | P5 commit | 11 ledger tests green; CLI tamper run: intact exit 0, tampered exit 1 (hash mismatch) |
-| P6 | pending | — | |
+| P6 | PASS | P6 commit | 18 routes import; curl /health ok, /ready honest fail-closed (docker+llm absent); 15 API tests green |
 | P7 | pending | — | |
 | P8 | pending | — | |
 | P9 | pending | — | |

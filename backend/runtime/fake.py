@@ -70,6 +70,19 @@ class FakeRuntime(Runtime):
     def profile(self, session_id: str) -> FakeProfile:
         return self.stats_provider.profiles[session_id]
 
+    def build_spec(self, session_id: str) -> ContainerSpec:
+        return ContainerSpec(
+            session_id=session_id,
+            image="simulated",
+            mem_limit="256m",
+            cpu_quota=100000,
+            cpu_period=100000,
+            pids_limit=64,
+            tmpfs={},
+            seccomp_json="{}",
+            runtime_class=self.runtime_class,
+        )
+
     async def create(self, spec: ContainerSpec) -> Handle:
         handle = Handle(
             session_id=spec.session_id,

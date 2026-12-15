@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     deployment_profile: Literal["hetzner_docker"] = "hetzner_docker"
     access_token: str = ""
     guest_mode: bool = True
+    cookie_secure: bool = False
     host: str = "127.0.0.1"
     port: int = 8000
 

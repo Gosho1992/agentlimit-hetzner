@@ -29,6 +29,7 @@ Silent skipping is forbidden; each entry states what ran instead.
 | P3 | AppArmor enforcement | Profile shipped + unit-checked; runtime applies it only when loaded on a Linux host | AppArmor is a Linux kernel feature; Docker Desktop dev cannot load it. Hetzner install script loads it (P10). |
 | P3 | seccomp profile design | Custom **denylist** profile (default ALLOW + explicit ERRNO denies for mount/ns/ptrace/bpf/io_uring/module/kexec/keyring/clock/handle/legacy families + clone-ns-flag and AF_NETLINK/AF_PACKET arg rules) | An allowlist reproduced from memory risks breaking the guest Python; the denylist is unit-verified and layered on cap_drop=ALL + no-new-privileges + nobody + network=none. Honest limitation recorded in README (P10). |
 | P3 | pytest Windows temp cleanup | `--basetemp=.pytest_tmp` in pytest.ini | pytest's numbered-dir atexit cleanup raises a harmless WinError 5 on this user profile; pinning basetemp removes it. |
+| P6 | /ready smoke | curl returned `ready:false` with docker_daemon + llm_health failing, all other checks passing | Honest fail-closed readiness: Docker Desktop not yet installed; no local LLM running. Endpoint behavior verified; full green /ready re-checked once Docker + a provider exist. |
 
 ## Notes
 

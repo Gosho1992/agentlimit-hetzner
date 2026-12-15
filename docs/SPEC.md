@@ -227,8 +227,8 @@ Each line is a canonical-JSON record:
   `termination_verification`, which must reference the terminal seq). The verifier
   rejects any post-terminal event other than that.
 - Event types: `session_created`, `containment_probe`, `inference_call`,
-  `inference_reserved`, `intervention`, `state_change`, `exec_result`,
-  `session_completed`, `session_killed`, `session_inference_failed`,
+  `inference_reserved`, `intervention`, `state_change`, `governor_error`,
+  `exec_result`, `session_completed`, `session_killed`, `session_inference_failed`,
   `session_failed`, `termination_verification`, `pause`, `resume`.
 - **Offline verifier:** `python backend/scripts/verify_ledger.py <file.jsonl>
   --pubkey <hex>` checks genesis, chain, hashes, signatures, seq monotonicity,
