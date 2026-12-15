@@ -1,0 +1,24 @@
+[Unit]
+Description=AgentLimit — governed agent execution (Hardened Docker, shared-kernel)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=exec
+User=agentlimit
+Group=agentlimit
+SupplementaryGroups=docker
+WorkingDirectory=/opt/agentlimit
+EnvironmentFile=/opt/agentlimit/.env
+ExecStart=/opt/agentlimit/.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/agentlimit/data
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
