@@ -229,6 +229,13 @@ class HardenedDockerRuntime(Runtime):
                 methods.append(f"cgroup.kill failed: {exc}")
         try:
             container = await asyncio.to_thread(self._client.containers.get, handle.container_id)
+            await asyncio.to_thread(container.reload)
+            if container.attrs.get("State", {}).get("Paused"):
+                try:
+                    await asyncio.to_thread(container.unpause)
+                    methods.append("unpause before kill")
+                except docker.errors.APIError:
+                    pass
             try:
                 await asyncio.to_thread(container.kill, signal="SIGKILL")
                 methods.append("docker kill")

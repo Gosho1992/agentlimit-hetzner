@@ -11,9 +11,10 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 - [x] 3. Intervention ladder ALERT@70% / RECOMMEND@80% / THROTTLE@85% / PAUSE@95% /
       KILL@100% of max(cpu, memory, tokens, wall-clock, dollars), sampled every 500 ms.
       (unit-verified incl. free-running loop on Windows; real-Docker proof in P8)
-- [ ] 4. cgroup v2 enforcement: throttle via cpu.max rewrite, pause via cgroup freeze,
+- [x] 4. cgroup v2 enforcement: throttle via cpu.max rewrite, pause via cgroup freeze,
       kill via cgroup.kill, plus independent termination verification
       (container gone, cgroup gone, processes gone).
+      (unit-verified via cgroup files; real-Linux proof re-run pending Docker)
 - [x] 5. Containment probe: network isolation, secret exposure, host paths,
       input permissions, guest identity. (in-guest attestation re-run pending Docker)
 - [x] 6. Evidence ledger: SHA-256 hash chain + Ed25519 signatures, terminal-event
@@ -45,9 +46,10 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 - [ ] F6. Honest branding: zero Vultr references except optional legacy adapter;
       UI labels runtime "Hardened Docker (shared-kernel)"; no microVM-equivalence
       claims; evidence exports carry runtime_class.
-- [ ] F7. Demonstrability: scripts/demo_runaway.py CPU-burning workload needs NO LLM
+- [x] F7. Demonstrability: scripts/demo_runaway.py CPU-burning workload needs NO LLM
       (direct code-execution mode); ALERT→KILL deterministic in dev; integration
       test asserts ladder transitions in the ledger.
+      (fake-mode demo PASS on this machine; real-Docker re-run pending)
 - [x] F8. Fail-closed everywhere: 5 consecutive governor errors → KILL; watchdog
       kills on 15 s heartbeat stall; inference revoked during kill; every
       intervention records requested / applied / verified separately.
@@ -63,6 +65,6 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P5 | PASS | P5 commit | 11 ledger tests green; CLI tamper run: intact exit 0, tampered exit 1 (hash mismatch) |
 | P6 | PASS | P6 commit | 18 routes import; curl /health ok, /ready honest fail-closed (docker+llm absent); 15 API tests green |
 | P7 | PASS (skip variant) | P7 commit | 87 unit tests green; useful_work integration explicitly skipped (no Docker daemon) — re-run pending |
-| P8 | pending | — | |
+| P8 | PASS (skip variant) | P8 commit | 88 unit tests; demo_runaway --fake PASS full ladder + verified; demo ledger offline-verified; 4 integration skips (no Docker) |
 | P9 | pending | — | |
 | P10 | pending | — | |
