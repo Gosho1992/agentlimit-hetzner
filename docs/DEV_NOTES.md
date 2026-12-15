@@ -34,6 +34,7 @@ Silent skipping is forbidden; each entry states what ran instead.
 | P8 | `pytest backend/tests/integration -q -k "runaway or pause"` | Marked-skip variant ran: 4 skipped with explicit reason; instead `demo_runaway.py --fake` PASS (ALERT→RECOMMEND→THROTTLE→PAUSE→KILL, verified=True, runtime_class=simulated) and its ledger offline-verified (12 records, signatures OK); 88 unit tests pass | Same Docker absence. Real-Docker ladder/pause/kill/memory tests re-run when the engine is reachable; tracked as an open waiver. |
 | P10 | `bash -n deploy/install_hetzner.sh` | Ran via Git-for-Windows bash (`C:\Program Files\Git\bin\bash.exe -n`) → BASH_SYNTAX_OK | No system bash on Windows; Git bash provides a real bash syntax check. |
 | P10 | `day1_gate.py --dev` | GATE PASS, 12 checks, 3 WARN (docker_daemon, docker_desktop, llm_health) | Dev mode treats Docker/LLM availability as warnings by design; all artifact/config/security checks fatal and passing. |
+| FINAL | 400-line rule | All authored files ≤ 400 lines (72 scanned); only `frontend/package-lock.json` (1786) exceeds | npm-generated lockfile; cannot be meaningfully split. Exempt by nature (machine-generated, not authored code). |
 
 ## Notes
 
