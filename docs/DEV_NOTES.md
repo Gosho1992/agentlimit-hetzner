@@ -36,6 +36,56 @@ Silent skipping is forbidden; each entry states what ran instead.
 | P10 | `day1_gate.py --dev` | GATE PASS, 12 checks, 3 WARN (docker_daemon, docker_desktop, llm_health) | Dev mode treats Docker/LLM availability as warnings by design; all artifact/config/security checks fatal and passing. |
 | FINAL | 400-line rule | All authored files ≤ 400 lines (72 scanned); only `frontend/package-lock.json` (1786) exceeds | npm-generated lockfile; cannot be meaningfully split. Exempt by nature (machine-generated, not authored code). |
 
+## Real-Docker verification — 2026-12-15 (Docker Desktop installed by user)
+
+**Waivers 1–3 CLOSED.** Docker Desktop 29.10.1 (per-user install at
+`%LOCALAPPDATA%\Programs\DockerDesktop`; the CLI and `docker-credential-desktop`
+are NOT on PATH in shells spawned before the install — extend PATH with
+`...\DockerDesktop\resources\bin` for image pulls; the Python SDK reaches the
+engine via the default npipe without PATH changes).
+
+Results:
+- `pytest backend/tests/integration -q` → **6 passed** (useful_work direct +
+  agent-scripted, runaway ladder in ledger, pause/resume docker freeze, kill
+  independent verification, memory pressure).
+- Live HTTP demo `demo_runaway.py --token …` → **DEMO PASS**: full ladder
+  ALERT→RECOMMEND→THROTTLE→PAUSE→KILL, verified=true,
+  runtime_class=hardened_docker_shared_kernel, evidence_ok=true.
+- Live demo ledger offline-verified: 13 records, chain intact, signatures verified.
+- `/ready`: all checks pass except `llm_health` (no local provider running —
+  honest fail-closed; direct-mode demos need no LLM).
+- Full suite: 91 unit + 6 integration passed.
+
+Bugs found by real-Docker verification and fixed (all covered by tests):
+1. tmpfs `/workspace` mount point absent from the base image → Docker created it
+   root-owned 0755, nobody could not write. Fix: explicit `mode=1777` on both
+   tmpfs mounts.
+2. Containment probe flagged the official python image's `GPG_KEY` (public
+   release-signing fingerprint) as a secret. Fix: credential-shaped name filter.
+3. Wall-clock budget was consumed by the containment probe. Fix: workload clocks
+   start after attestation passes (SPEC §3).
+4. Docker Desktop one-shot stats take 1–2 s under load → governor skipped ladder
+   rungs. Fix: per-container streaming stats reader + cached snapshot
+   (non-blocking samples) AND catch-up ladder applying skipped rungs in order.
+5. Race: governor KILL SIGKILLs exec (exit 137); `_run_direct` finished FAILED
+   before the governor recorded session_killed → terminal-ledger conflict
+   crashed the governor. Fix: `kill_in_progress` ownership flag +
+   `terminal_recorded` guards + finish() stops governor before cleanup and sets
+   status only after evidenced cleanup.
+6. `exec_start` on a paused container → 409 → session FAILED. Fix: pause-aware
+   exec waits for resume within its timeout (pause is governance, not failure).
+7. Throttle verification read stale attrs after `container.update`. Fix: reload.
+8. `docker remove` 409 "removal already in progress" during concurrent kills.
+   Fix: tolerated; independent verification confirms termination.
+
+Remaining waivers (unchanged, by design):
+- AppArmor enforcement: Linux-only; profile shipped, loaded by install_hetzner.sh.
+- Cgroup v2 write enforcement: exercised on Linux hosts; Docker Desktop dev uses
+  the Docker API path (cgroup code unit-verified against cgroup-format files).
+- Python 3.13 local vs 3.11 target (code is 3.11-compatible; installer uses 3.11).
+- `package-lock.json` > 400 lines (machine-generated).
+- `llm_health` WARN until a provider is configured/running (fail-closed by design).
+
 ## Notes
 
 - `bash` is not guaranteed on Windows. P10's `bash -n deploy/install_hetzner.sh`

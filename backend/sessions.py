@@ -55,6 +55,8 @@ class SessionRecord:
     error: str | None = None
     runtime_class: str = ""
     inference_in_flight: bool = False
+    termination_verified: bool = False
+    terminal_recorded: bool = False
     revoked: asyncio.Event = field(default_factory=asyncio.Event)
     subscribers: list[asyncio.Queue] = field(default_factory=list)
 
@@ -203,6 +205,8 @@ class SessionManager:
             record.error = "containment probe failed"
             await self.kill(record.id, "containment probe failed (fail-closed)")
             return record
+        # Budget clocks measure workload time; attestation is platform overhead.
+        handle.created_monotonic = time.monotonic()
         record.status = "RUNNING"
         if mode == "agent":
             record.exec_task = asyncio.create_task(self._agent_runner(self, record))
@@ -226,7 +230,11 @@ class SessionManager:
             if record.status not in TERMINAL_STATES:
                 await self.ledger.append(record.id, "exec_result", payload)
                 self.broadcast(record, "exec", payload)
-            if record.revoked.is_set() or (record.governor and record.governor.finished):
+            if (
+                record.revoked.is_set()
+                or record.status in TERMINAL_STATES
+                or (record.governor and (record.governor.finished or record.governor.kill_in_progress))
+            ):
                 return
             if result.timed_out:
                 await self.finish(record, "FAILED", clean=False, error="exec timeout")
@@ -249,17 +257,20 @@ class SessionManager:
     ) -> None:
         if record.status in TERMINAL_STATES:
             return
-        record.status = status
-        record.clean = clean
-        record.error = error
+        if record.governor and record.governor.kill_in_progress and not record.governor.finished:
+            return  # governor owns the terminal transition mid-kill
         record.revoked.set()
+        if record.governor:
+            await record.governor.stop()
+            self.watchdog.unregister(record.id)
         event_type = {
             "COMPLETED": "session_completed",
             "FAILED": "session_failed",
             "INFERENCE_FAILED": "session_inference_failed",
         }[status]
         await self.ledger.append(record.id, event_type, {"clean": clean, "error": error})
-        if record.handle is not None:
+        record.terminal_recorded = True
+        if record.handle is not None and not record.termination_verified:
             proof = await self.runtime.kill(record.handle)
             verification = {
                 "reason": f"cleanup after {status}",
@@ -267,10 +278,11 @@ class SessionManager:
                 "detail": proof.detail,
             }
             await self.ledger.append(record.id, "termination_verification", verification)
+            record.termination_verified = True
             self.broadcast(record, "terminated", verification)
-        if record.governor:
-            await record.governor.stop()
-            self.watchdog.unregister(record.id)
+        record.status = status
+        record.clean = clean
+        record.error = error
         self.broadcast(record, "state", {"status": status, "clean": clean, "error": error})
 
     async def _on_governor_event(self, record: SessionRecord, event_type: str, payload: dict) -> None:
@@ -279,12 +291,16 @@ class SessionManager:
             return
         if event_type == "intervention":
             level = payload.get("level")
+            if record.status in TERMINAL_STATES or record.terminal_recorded:
+                self.broadcast(record, "intervention", payload)
+                return
             if level == "KILL":
                 await self._record_inference_revocation(record)
                 record.status = "KILLED"
                 record.clean = False
                 record.revoked.set()
                 await self.ledger.append(record.id, "session_killed", payload)
+                record.terminal_recorded = True
             elif level == "PAUSE":
                 record.status = "PAUSED"
                 await self.ledger.append(record.id, "pause", payload)
@@ -297,20 +313,23 @@ class SessionManager:
             self.broadcast(record, "intervention", payload)
             return
         if event_type == "state":
-            if record.status not in TERMINAL_STATES:
+            if record.status not in TERMINAL_STATES and not record.terminal_recorded:
                 record.status = payload["status"]
                 await self.ledger.append(record.id, "state_change", payload)
             self.broadcast(record, "state", payload)
             return
         if event_type == "terminated":
-            await self.ledger.append(record.id, "termination_verification", payload)
+            if not record.termination_verified:
+                await self.ledger.append(record.id, "termination_verification", payload)
+                record.termination_verified = True
             self.broadcast(record, "terminated", payload)
             if record.exec_task and not record.exec_task.done():
                 record.exec_task.cancel()
             self.watchdog.unregister(record.id)
             return
         if event_type == "governor_error":
-            await self.ledger.append(record.id, "governor_error", payload)
+            if record.status not in TERMINAL_STATES and not record.terminal_recorded:
+                await self.ledger.append(record.id, "governor_error", payload)
             self.broadcast(record, "governor_error", payload)
 
     async def _watchdog_kill(self, session_id: str, reason: str) -> None:

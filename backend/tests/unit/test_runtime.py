@@ -52,7 +52,11 @@ class FakeContainer:
             "pids_stats": {"current": 3},
         }
 
-    def stats(self, stream=False):
+    def stats(self, stream=False, decode=False):
+        if stream:
+            def gen():
+                yield self.stats_data
+            return gen()
         return self.stats_data
 
     def update(self, **kw):
@@ -164,6 +168,7 @@ def test_build_spec_hardening_fields():
     for mount, opts in spec.tmpfs.items():
         assert mount in ("/tmp", "/workspace")
         assert "noexec" in opts and "nosuid" in opts and "nodev" in opts and "size=" in opts
+        assert "mode=1777" in opts  # nobody must be able to write the mount points
     json.loads(spec.seccomp_json)  # inline JSON must parse
 
 

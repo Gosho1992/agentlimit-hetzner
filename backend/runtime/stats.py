@@ -8,6 +8,7 @@ path was resolved at container creation (Linux), Docker Stats API otherwise
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from pathlib import Path
 
@@ -30,20 +31,56 @@ def parse_cgroup_kv(text: str) -> dict[str, int]:
 
 
 class DockerStatsProvider(StatsProvider):
+    """Docker Stats API provider for Windows/macOS dev (F3).
+
+    A per-container background reader consumes the streaming stats endpoint and
+    caches the latest snapshot, so governor samples never block on the daemon
+    (one-shot stats on Docker Desktop can take 1-2 s under load).
+    """
+
     name = "docker_stats_api"
+    CACHE_MAX_AGE = 5.0
 
     def __init__(self, client: docker.DockerClient):
         self._client = client
+        self._cache: dict[str, tuple[dict, float]] = {}
+        self._readers: dict[str, threading.Thread] = {}
+
+    def _ensure_reader(self, handle: Handle) -> None:
+        cid = handle.container_id
+        if cid in self._readers:
+            return
+
+        def _pump() -> None:
+            try:
+                container = self._client.containers.get(cid)
+                for chunk in container.stats(stream=True, decode=True):
+                    self._cache[cid] = (chunk, time.monotonic())
+            except Exception:
+                pass
+            finally:
+                self._readers.pop(cid, None)
+
+        thread = threading.Thread(target=_pump, daemon=True)
+        self._readers[cid] = thread
+        thread.start()
 
     async def sample(self, handle: Handle) -> StatsSnapshot:
-        def _read() -> dict:
-            container = self._client.containers.get(handle.container_id)
-            return container.stats(stream=False)
+        self._ensure_reader(handle)
+        cached = self._cache.get(handle.container_id)
+        if cached is not None and time.monotonic() - cached[1] < self.CACHE_MAX_AGE:
+            data = cached[0]
+        else:
+            def _read() -> dict:
+                container = self._client.containers.get(handle.container_id)
+                return container.stats(stream=False)
 
-        try:
-            data = await asyncio.to_thread(_read)
-        except docker.errors.NotFound as exc:
-            raise RuntimeGoneError(f"container {handle.container_id} gone") from exc
+            try:
+                data = await asyncio.to_thread(_read)
+            except docker.errors.NotFound as exc:
+                raise RuntimeGoneError(f"container {handle.container_id} gone") from exc
+            except ValueError as exc:
+                raise RuntimeError(f"stats response not JSON: {exc}") from exc
         cpu_ns = data.get("cpu_stats", {}).get("cpu_usage", {}).get("total_usage", 0)
         mem_stats = data.get("memory_stats", {})
         mem_stats_inner = mem_stats.get("stats", {}) or {}

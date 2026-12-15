@@ -92,8 +92,8 @@ class HardenedDockerRuntime(Runtime):
             cpu_period=cfg.container_cpu_period,
             pids_limit=cfg.container_pids_limit,
             tmpfs={
-                "/tmp": f"rw,nosuid,nodev,noexec,size={cfg.tmpfs_tmp_size}",
-                "/workspace": f"rw,nosuid,nodev,noexec,size={cfg.tmpfs_workspace_size}",
+                "/tmp": f"rw,nosuid,nodev,noexec,size={cfg.tmpfs_tmp_size},mode=1777",
+                "/workspace": f"rw,nosuid,nodev,noexec,size={cfg.tmpfs_workspace_size},mode=1777",
             },
             seccomp_json=self._seccomp_json,
             apparmor=apparmor,
@@ -153,14 +153,25 @@ class HardenedDockerRuntime(Runtime):
             )
 
         started = time.monotonic()
-        try:
-            result = await asyncio.wait_for(asyncio.to_thread(_exec), timeout=timeout)
-        except asyncio.TimeoutError:
-            return ExecResult(None, "", "", (time.monotonic() - started) * 1000, True)
-        except docker.errors.NotFound as exc:
-            raise RuntimeGoneError(str(exc)) from exc
-        except docker.errors.APIError as exc:
-            raise RuntimeExecError(str(exc)) from exc
+        deadline = started + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return ExecResult(None, "", "", (time.monotonic() - started) * 1000, True)
+            try:
+                result = await asyncio.wait_for(asyncio.to_thread(_exec), timeout=remaining)
+                break
+            except asyncio.TimeoutError:
+                return ExecResult(None, "", "", (time.monotonic() - started) * 1000, True)
+            except docker.errors.NotFound as exc:
+                raise RuntimeGoneError(str(exc)) from exc
+            except docker.errors.APIError as exc:
+                # A paused container rejects exec_start (409). Pausing is a
+                # governance state, not a failure: wait for resume and retry.
+                if "paused" in str(exc).lower() and time.monotonic() < deadline:
+                    await asyncio.sleep(0.25)
+                    continue
+                raise RuntimeExecError(str(exc)) from exc
         out, err = result.output if isinstance(result.output, tuple) else (result.output, b"")
         return ExecResult(
             exit_code=result.exit_code,
@@ -182,8 +193,8 @@ class HardenedDockerRuntime(Runtime):
                 return Applied(True, True, verified, f"cpu.max={readback}")
             container = await asyncio.to_thread(self._client.containers.get, handle.container_id)
             await asyncio.to_thread(container.update, cpu_quota=quota, cpu_period=period)
-            attrs = await asyncio.to_thread(lambda: container.attrs)
-            host_cfg = attrs.get("HostConfig", {})
+            await asyncio.to_thread(container.reload)
+            host_cfg = container.attrs.get("HostConfig", {})
             verified = host_cfg.get("CpuQuota") == quota
             return Applied(True, True, verified, f"docker cpu_quota={quota}")
         except docker.errors.NotFound as exc:
@@ -241,8 +252,12 @@ class HardenedDockerRuntime(Runtime):
                 methods.append("docker kill")
             except docker.errors.APIError:
                 pass
-            await asyncio.to_thread(container.remove, force=True)
-            methods.append("docker remove")
+            try:
+                await asyncio.to_thread(container.remove, force=True)
+                methods.append("docker remove")
+            except docker.errors.APIError as exc:
+                # 409 "removal already in progress" is benign; verification confirms.
+                methods.append(f"remove deferred: {exc.explanation or exc}")
         except docker.errors.NotFound:
             methods.append("already gone")
 

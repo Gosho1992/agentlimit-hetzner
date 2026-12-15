@@ -122,10 +122,38 @@ async def test_ladder_is_monotonic():
     gov, runtime, _ = await build()
     set_cpu(runtime, 25.5)
     await gov._tick()
-    assert gov.interventions[-1].level == "THROTTLE"
+    assert [r.level for r in gov.interventions] == ["ALERT", "RECOMMEND", "THROTTLE"]
     set_cpu(runtime, 22)  # ratio drops; no downgrade allowed
     await gov._tick()
-    assert [r.level for r in gov.interventions] == ["THROTTLE"]
+    assert [r.level for r in gov.interventions] == ["ALERT", "RECOMMEND", "THROTTLE"]
+
+
+async def test_catch_up_ladder_applies_skipped_rungs():
+    gov, runtime, _ = await build()
+    set_cpu(runtime, 30.0)  # ratio 1.0 in a single jump (slow-stats scenario)
+    await gov._tick()
+    assert [r.level for r in gov.interventions] == [
+        "ALERT", "RECOMMEND", "THROTTLE", "PAUSE", "KILL"
+    ]
+    assert gov.finished
+
+
+async def test_paused_stats_failure_does_not_escalate():
+    budgets = Budgets(cpu_seconds=30, memory_bytes=256 * 1048576, tokens=20000,
+                      wall_seconds=1.0, dollars=0.5)
+    gov, runtime, _ = await build(budgets=budgets)
+    await gov.manual_pause()
+
+    async def broken_sample(handle):
+        raise RuntimeError("empty stats body while paused")
+
+    runtime.stats_provider.sample = broken_sample
+    gov.handle.created_monotonic -= 2.0  # wall-clock exceeds budget while frozen
+    await gov._tick()
+    assert gov.error_streak == 0  # paused stats failures are not governor errors
+    assert gov.finished
+    assert gov.interventions[-1].level == "KILL"
+    assert gov.last_ratios["wall_clock"] >= 1.0
 
 
 async def test_pause_grace_escalates_to_kill():

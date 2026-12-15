@@ -100,6 +100,9 @@ Rules:
 - Levels are **monotonic** within a session: the governor never downgrades. A user
   resume after PAUSE clears the pause but the ladder high-water mark stays; if the
   ratio is still ≥ threshold the next sample re-applies.
+- **Catch-up:** if sampling jitter (e.g. slow dev stats) jumps the ratio past
+  several rungs, every intermediate level is applied and recorded in order before
+  the top level — the ledger always shows the full ladder.
 - **Pause grace:** a governor-PAUSE not resumed by an operator within
   `PAUSE_GRACE_SECONDS` (10 s) escalates to KILL. This makes runaway termination
   deterministic even though freezing stops CPU accrual.
@@ -110,6 +113,8 @@ Rules:
 - Defaults (SSOT, `config.py`): cpu 30 s, memory 256 MB, tokens 20 000,
   wall-clock 300 s, dollars $0.50. Per-session overrides allowed at creation;
   they may only **tighten** below global caps, never exceed the configured maxima.
+- Budget clocks measure **workload time**: the wall clock starts after the
+  containment probe passes (attestation is platform overhead, not agent work).
 
 ## 4. Security model (honest — F6)
 
@@ -119,7 +124,8 @@ Defense-in-depth layers:
 
 1. `network_mode=none` — no network at all inside the sandbox.
 2. Read-only rootfs; writable surface is only tmpfs `/tmp` (16 MB) and `/workspace`
-   (64 MB), both `rw,nosuid,nodev,noexec` with explicit sizes.
+   (64 MB), both `rw,nosuid,nodev,noexec,mode=1777` with explicit sizes (mode=1777
+   is required so `nobody` can write mount points the base image does not ship).
 3. `cap_drop=ALL`, `no-new-privileges:true`, custom seccomp profile
    (`deploy/seccomp-restrictive.json`, passed inline to the daemon so it works on
    Docker Desktop too), AppArmor profile `agentlimit` on Linux hosts.
@@ -189,9 +195,13 @@ class Runtime(Protocol):
 - **Linux prod:** `CgroupV2StatsProvider` reads `cpu.stat`, `memory.current`,
   `pids.current` from the container's cgroup v2 path; enforcement writes
   `cpu.max`, `cgroup.freeze`, `cgroup.kill`.
-- **Windows/macOS dev:** `DockerStatsProvider` uses the Docker Stats API;
-  enforcement uses `docker update` (throttle), `docker pause/unpause`,
-  `docker kill` + remove. Kill verification is mandatory on **every** platform.
+- **Windows/macOS dev:** `DockerStatsProvider` uses the Docker Stats API via a
+  per-container streaming reader with a cached latest snapshot (one-shot stats on
+  Docker Desktop can take 1–2 s; governor samples must never block). While a
+  container is paused, stats failures are tolerated (wall/tokens/dollars still
+  evaluated) and do not count toward the error streak. Enforcement uses
+  `docker update` (throttle), `docker pause/unpause`, `docker kill` + remove.
+  Kill verification is mandatory on **every** platform.
 - Selection is automatic: Linux + cgroup v2 mounted → cgroup provider; otherwise
   Docker Stats provider. `/ready` reports which is active.
 - `FakeRuntime`/`FakeStatsProvider` exist only for unit tests and the no-Docker

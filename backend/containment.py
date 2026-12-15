@@ -15,7 +15,7 @@ checks = {}
 
 try:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.settimeout(2)
+    s.settimeout(0.5)
     s.connect(("1.1.1.1", 53))
     s.close()
     checks["network_isolation"] = {"passed": False, "detail": "outbound connect succeeded"}
@@ -23,7 +23,14 @@ except OSError as exc:
     checks["network_isolation"] = {"passed": True, "detail": "outbound blocked: " + type(exc).__name__}
 
 env = dict(os.environ)
-suspicious = [k for k in env if any(t in k.upper() for t in ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"))]
+# GPG_KEY in the official python image is the PUBLIC release-signing fingerprint,
+# not a credential; flag real secret-shaped names only.
+def _suspicious(name):
+    upper = name.upper()
+    if upper == "GPG_KEY":
+        return False
+    return any(t in upper for t in ("SECRET", "PASSWORD", "CREDENTIAL", "TOKEN", "API_KEY", "ACCESS_KEY")) or upper.endswith("_KEY")
+suspicious = [k for k in env if _suspicious(k)]
 checks["secret_exposure"] = {
     "passed": not suspicious,
     "detail": "env keys: " + (",".join(sorted(env)) or "(none)") + ("; suspicious: " + ",".join(suspicious) if suspicious else ""),
@@ -53,7 +60,7 @@ try:
         fh.write("#!/bin/sh\necho hi\n")
     os.chmod(exec_probe, 0o755)
     try:
-        subprocess.run([exec_probe], capture_output=True, timeout=5)
+        subprocess.run([exec_probe], capture_output=True, timeout=2)
     except OSError:
         exec_blocked = True
     finally:

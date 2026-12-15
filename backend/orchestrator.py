@@ -140,7 +140,11 @@ async def run_agent_session(
             if record.status not in TERMINAL_STATES:
                 await ledger.append(record.id, "exec_result", payload)
                 manager.broadcast(record, "exec", payload)
-            if record.revoked.is_set() or (record.governor and record.governor.finished):
+            if (
+                record.revoked.is_set()
+                or record.status in TERMINAL_STATES
+                or (record.governor and (record.governor.finished or record.governor.kill_in_progress))
+            ):
                 return
             messages.append({"role": "assistant", "content": result.text})
             messages.append(

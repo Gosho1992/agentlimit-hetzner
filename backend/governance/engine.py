@@ -53,6 +53,7 @@ class Governor:
         self.last_heartbeat = time.monotonic()
         self.error_streak = 0
         self.finished = False
+        self.kill_in_progress = False
         self.paused_at: float | None = None
         self._pause_active = False
         self.interventions: list[InterventionRecord] = []
@@ -83,7 +84,16 @@ class Governor:
             if self._pause_grace_expired():
                 await self._apply("KILL", "pause grace expired without operator resume", self.last_ratios)
                 return
-            stats = await self.runtime.stats_provider.sample(self.handle)
+            try:
+                stats = await self.runtime.stats_provider.sample(self.handle)
+            except RuntimeGoneError:
+                raise
+            except Exception:
+                if not self._pause_active:
+                    raise
+                # A frozen container may not serve stats (Docker Desktop returns
+                # an empty body while paused). Wall/tokens/dollars still advance.
+                stats = None
             usage: UsageCounters = self.usage_source()
             ratios = utilization(stats, self.handle.wall_seconds(), usage, self.budgets)
             self.last_ratios = ratios
@@ -93,7 +103,16 @@ class Governor:
             idx = LEVEL_ORDER.index(level)
             record = None
             if idx > self.level_index:
-                record = await self._apply(level, f"max utilization {ratio:.3f} >= {level} threshold", ratios)
+                # Catch-up: sampling jitter (e.g. slow dev stats) must not skip
+                # rungs — apply every intermediate level in order, then the top.
+                for step in range(self.level_index + 1, idx + 1):
+                    step_level = LEVEL_ORDER[step]
+                    reason = f"max utilization {ratio:.3f} >= {step_level} threshold"
+                    if step < idx:
+                        reason += " (catch-up)"
+                    record = await self._apply(step_level, reason, ratios)
+                    if self.finished:
+                        break
             elif level == "PAUSE" and not self._pause_active and self.status != "PAUSED":
                 record = await self._apply("PAUSE", "re-pause after operator resume at high utilization", ratios)
             if record is None or record.applied:
@@ -120,6 +139,10 @@ class Governor:
         )
 
     async def _apply(self, level: str, reason: str, ratios: dict[str, float]) -> InterventionRecord:
+        if level == "KILL":
+            # Ownership flag: exec/orchestrator must not race a terminal FAILED
+            # finish while the governor is mid-kill.
+            self.kill_in_progress = True
         record = await apply_intervention(
             self.runtime, self.handle, level, reason, ratios, self.cfg
         )
@@ -145,16 +168,10 @@ class Governor:
         return record
 
     async def _handle_gone(self) -> None:
-        proof = await self.runtime.kill(self.handle)
-        self.finished = True
-        self.status = "KILLED"
-        await self.record_event(
-            "terminated",
-            {
-                "reason": "container vanished; fail-closed termination verified",
-                "verified": proof.verified,
-                "detail": proof.detail,
-            },
+        if self.finished:
+            return
+        await self._apply(
+            "KILL", "container vanished; fail-closed termination verified", self.last_ratios
         )
 
     async def manual_pause(self) -> InterventionRecord:

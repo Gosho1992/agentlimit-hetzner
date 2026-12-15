@@ -219,3 +219,17 @@ async def test_direct_requires_code_400(env):
     client, *_ = env
     resp = await client.post("/api/sessions", json={"mode": "direct", "code": "  "})
     assert resp.status_code == 400
+
+
+async def test_finish_defers_to_governor_mid_kill(env):
+    client, runtime, manager, ledger = env
+    block_exec(runtime)
+    sid = (await client.post("/api/sessions", json={"mode": "direct", "code": "x"})).json()["id"]
+    record = manager.get(sid)
+    record.governor.kill_in_progress = True
+    await manager.finish(record, "FAILED", clean=False, error="race")
+    assert record.status == "RUNNING"
+    assert "session_failed" not in [e["event_type"] for e in ledger.read(sid)]
+    record.governor.kill_in_progress = False
+    await manager.kill(sid, "test cleanup")
+    assert manager.get(sid).status == "KILLED"
