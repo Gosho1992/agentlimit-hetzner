@@ -15,20 +15,14 @@ from backend.config import settings
 from backend.evidence.ledger import EvidenceLedger, SigningKey
 from backend.evidence.verifier import verify_records
 from backend.runtime.hetzner_docker import HardenedDockerRuntime
-from backend.scripts.demo_runaway import RUNAWAY_CODE, ladder_from_events
+from backend.scenarios import MEMORY_CODE, RUNAWAY_CODE
+from backend.scripts.demo_runaway import ladder_from_events
 from backend.sessions import SessionManager
 from backend.tests.integration.conftest import DOCKER_SKIP_REASON, docker_available
 
 pytestmark = pytest.mark.skipif(not docker_available(), reason=DOCKER_SKIP_REASON)
 
 SLEEP_CODE = "import time\ntime.sleep(120)\n"
-MEMORY_CODE = (
-    "import time\n"
-    "blocks = []\n"
-    "while True:\n"
-    "    blocks.append(bytearray(8 * 1024 * 1024))\n"
-    "    time.sleep(0.2)\n"
-)
 
 
 @pytest.fixture

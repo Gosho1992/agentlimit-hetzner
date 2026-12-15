@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-RUNAWAY_CODE = "while True:\n    pass\n"
+from backend.scenarios import RUNAWAY_CODE
 
 
 def ladder_from_events(events: list[dict]) -> list[str]:

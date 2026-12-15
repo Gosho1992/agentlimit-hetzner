@@ -18,26 +18,11 @@ from backend.evidence.verifier import verify_records
 from backend.inference.adapter import InferenceResult, Usage
 from backend.orchestrator import run_agent_session
 from backend.runtime.hetzner_docker import HardenedDockerRuntime
+from backend.scenarios import USEFUL_CODE
 from backend.sessions import SessionManager
 from backend.tests.integration.conftest import DOCKER_SKIP_REASON, docker_available
 
 pytestmark = pytest.mark.skipif(not docker_available(), reason=DOCKER_SKIP_REASON)
-
-USEFUL_CODE = """
-import json
-def primes(n):
-    sieve = [True] * (n + 1)
-    sieve[0] = sieve[1] = False
-    for i in range(2, int(n ** 0.5) + 1):
-        if sieve[i]:
-            for j in range(i * i, n + 1, i):
-                sieve[j] = False
-    return [i for i in range(n + 1) if sieve[i]]
-p = primes(10000)
-with open('/workspace/result.txt', 'w') as fh:
-    fh.write(str(len(p)))
-print(json.dumps({'primes_below_10000': len(p), 'largest': p[-1]}))
-"""
 
 
 @pytest.fixture

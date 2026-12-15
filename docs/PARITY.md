@@ -19,7 +19,7 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
       input permissions, guest identity. (in-guest attestation re-run pending Docker)
 - [x] 6. Evidence ledger: SHA-256 hash chain + Ed25519 signatures, terminal-event
       protection; offline verifier CLI; tamper-demo endpoint.
-- [ ] 7. React dashboard: live session view, intervention timeline, evidence viewer,
+- [x] 7. React dashboard: live session view, intervention timeline, evidence viewer,
       demo scenarios (useful work, runaway agent, retry loop, memory pressure).
 - [x] 8. Auth: access token → HttpOnly cookie; login rate limiting.
 - [x] 9. Global caps: concurrent sessions, sessions/hour, tokens/day; guest mode.
@@ -41,9 +41,9 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
       daemon, cgroup controllers (Linux) or Docker Desktop (dev), seccomp file,
       signing key, ledger dir writable, LLM health, ACCESS_TOKEN ≥ 24 chars;
       no KVM/microsandbox checks.
-- [ ] F5. Single source of truth for defaults (cpu budget 30 s in config, API,
+- [x] F5. Single source of truth for defaults (cpu budget 30 s in config, API,
       frontend).
-- [ ] F6. Honest branding: zero Vultr references except optional legacy adapter;
+- [x] F6. Honest branding: zero Vultr references except optional legacy adapter;
       UI labels runtime "Hardened Docker (shared-kernel)"; no microVM-equivalence
       claims; evidence exports carry runtime_class.
 - [x] F7. Demonstrability: scripts/demo_runaway.py CPU-burning workload needs NO LLM
@@ -66,5 +66,5 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P6 | PASS | P6 commit | 18 routes import; curl /health ok, /ready honest fail-closed (docker+llm absent); 15 API tests green |
 | P7 | PASS (skip variant) | P7 commit | 87 unit tests green; useful_work integration explicitly skipped (no Docker daemon) — re-run pending |
 | P8 | PASS (skip variant) | P8 commit | 88 unit tests; demo_runaway --fake PASS full ladder + verified; demo ledger offline-verified; 4 integration skips (no Docker) |
-| P9 | pending | — | |
+| P9 | PASS | P9 commit | tsc --noEmit + vite build green; dist served at /; /api/scenarios catalog verified; 88 unit tests |
 | P10 | pending | — | |

@@ -28,6 +28,13 @@ async def defaults():
     return settings.public_defaults()
 
 
+@router.get("/api/scenarios")
+async def scenarios():
+    from backend.scenarios import SCENARIOS
+
+    return SCENARIOS
+
+
 async def readiness_checks(state) -> dict:
     checks: dict[str, dict] = {}
 
