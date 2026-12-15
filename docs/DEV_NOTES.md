@@ -78,6 +78,37 @@ Bugs found by real-Docker verification and fixed (all covered by tests):
 8. `docker remove` 409 "removal already in progress" during concurrent kills.
    Fix: tolerated; independent verification confirms termination.
 
+## Live fail-closed proof — 2026-12-15 (real Docker + full HTTP stack)
+
+`python backend/scripts/demo_fail_closed.py` → **FAIL-CLOSED PROOF PASS (3/3)**.
+Forced failures use process-scoped env overrides only; `.env` is never modified
+and no real API key is used or printed.
+
+| Case | Forced failure | Session provider requests | Outcome |
+|---|---|---|---|
+| auth_401_no_retry | local stub HTTP 401 | 1 (no retry) | INFERENCE_FAILED, clean=False |
+| retry_exhaustion_429 | local stub HTTP 429 | 3 (1 + LLM_MAX_RETRIES=2) | INFERENCE_FAILED, clean=False |
+| live_auth_invalid_key | invalid key vs real api.openai.com | 1 (no retry) | INFERENCE_FAILED, clean=False |
+
+Every case: real hardened Docker session (`runtime_class=hardened_docker_shared_kernel`),
+terminal ledger event `session_inference_failed` with `clean=False`, independent
+termination verification `verified=True`, offline `verify_ledger.py` exit 0, and
+no `session_completed` event. The backend's startup health-check request is
+excluded from session request counts (harness resets the stub counter after
+`/health`). First run exposed a harness accounting bug (health check counted as
+a session request), not a product defect; fixed in the script, re-run green.
+
+Test-isolation fix (same day): developer-set `LLM_PROVIDER` / `LLM_MODEL`
+process env vars leaked into `test_adapter.py` (pydantic reads process env even
+with `_env_file=None`), failing 3 cost/provider assertions. Product unaffected
+(live proof green). `make_settings` now pins all LLM fields; env vars left
+untouched (user-owned). Full suite re-run: **97 passed**.
+
+retry_loop demo: still blocked — `.env` sets `LLM_PROVIDER=ollama` but ollama is
+NOT installed on this machine (no binary on PATH or in common install dirs;
+localhost:11434 refuses connections). Awaiting user decision: install ollama +
+pull llama3.2, or configure a keyed provider in `.env` (user fills secrets).
+
 Remaining waivers (unchanged, by design):
 - AppArmor enforcement: Linux-only; profile shipped, loaded by install_hetzner.sh.
 - Cgroup v2 write enforcement: exercised on Linux hosts; Docker Desktop dev uses

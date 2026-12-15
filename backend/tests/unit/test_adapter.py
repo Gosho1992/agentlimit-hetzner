@@ -14,8 +14,15 @@ from backend.inference.adapter import (
 
 
 def make_settings(**kw) -> Settings:
+    # Pin every LLM field: _env_file=None disables .env but pydantic still reads
+    # process env, so developer-set LLM_* vars must not leak into assertions.
     base = dict(
+        llm_provider="openai",
+        llm_base_url="",
+        llm_model="",
         llm_api_key="test-key",
+        llm_input_price_per_mtok=None,
+        llm_output_price_per_mtok=None,
         llm_max_retries=2,
         llm_timeout_seconds=5,
         llm_health_timeout_seconds=2,

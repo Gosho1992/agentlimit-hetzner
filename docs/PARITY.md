@@ -32,6 +32,9 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 - [x] F1. Provider-agnostic inference (openai/qwen/anthropic/ollama/openrouter),
       env-driven, startup health check, generic pricing registry; 401/429/timeout →
       INFERENCE_FAILED, never closed clean=True.
+      (live fail-closed proof PASS on real Docker 2026-12-15: 401 no-retry,
+      429 retry-exhaustion, invalid key vs real endpoint — all INFERENCE_FAILED,
+      clean=False, verified fail-closed ledgers; demo_fail_closed.py)
 - [x] F2. Hardened Docker primary runtime: network=none, read-only rootfs, sized
       tmpfs /tmp + /workspace (rw,nosuid,nodev,noexec), cap_drop=ALL,
       no-new-privileges, custom seccomp file, AppArmor on Linux, user=nobody,
