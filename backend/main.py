@@ -18,6 +18,7 @@ from backend.api import auth, evidence, health, sessions
 from backend.config import PROJECT_ROOT, settings
 from backend.evidence.ledger import EvidenceLedger, SigningKey
 from backend.inference.adapter import LLMAdapter
+from backend.orchestrator import run_agent_session
 from backend.runtime.hetzner_docker import HardenedDockerRuntime
 from backend.sessions import SessionManager
 
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("Docker runtime unavailable at startup: %s", exc)
     manager = SessionManager(runtime, ledger, settings)
+    manager.set_agent_runner(lambda mgr, rec: run_agent_session(mgr, rec, adapter))
     await manager.start()
 
     app.state.signing_key = signing_key

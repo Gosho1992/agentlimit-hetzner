@@ -125,7 +125,8 @@ async def test_direct_session_completes_clean_with_evidence(env):
     assert final["runtime_class"] == "simulated"
     events = [r["event_type"] for r in ledger.read(sid)]
     assert events[0] == "session_created"
-    assert "exec_result" in events and events[-1] == "session_completed"
+    assert "exec_result" in events and "session_completed" in events
+    assert events[-1] == "termination_verification"
     evidence = (await client.get(f"/api/sessions/{sid}/evidence")).json()
     assert evidence["verification"]["ok"] is True
     assert evidence["runtime_class"] == settings.runtime_class

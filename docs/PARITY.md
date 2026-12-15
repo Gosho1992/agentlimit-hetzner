@@ -6,15 +6,16 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 ## Legacy features
 
 - [x] 1. Session lifecycle API: create/list/get/pause/resume/kill + SSE event stream.
-- [ ] 2. Agent orchestrator with pre-call inference reservation, retries, spend caps.
+- [x] 2. Agent orchestrator with pre-call inference reservation, retries, spend caps.
+      (unit-proven incl. fail-closed + revocation; real-Docker e2e re-run pending)
 - [x] 3. Intervention ladder ALERT@70% / RECOMMEND@80% / THROTTLE@85% / PAUSE@95% /
       KILL@100% of max(cpu, memory, tokens, wall-clock, dollars), sampled every 500 ms.
       (unit-verified incl. free-running loop on Windows; real-Docker proof in P8)
 - [ ] 4. cgroup v2 enforcement: throttle via cpu.max rewrite, pause via cgroup freeze,
       kill via cgroup.kill, plus independent termination verification
       (container gone, cgroup gone, processes gone).
-- [ ] 5. Containment probe: network isolation, secret exposure, host paths,
-      input permissions, guest identity.
+- [x] 5. Containment probe: network isolation, secret exposure, host paths,
+      input permissions, guest identity. (in-guest attestation re-run pending Docker)
 - [x] 6. Evidence ledger: SHA-256 hash chain + Ed25519 signatures, terminal-event
       protection; offline verifier CLI; tamper-demo endpoint.
 - [ ] 7. React dashboard: live session view, intervention timeline, evidence viewer,
@@ -25,7 +26,7 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 
 ## Mandatory fixes
 
-- [ ] F1. Provider-agnostic inference (openai/qwen/anthropic/ollama/openrouter),
+- [x] F1. Provider-agnostic inference (openai/qwen/anthropic/ollama/openrouter),
       env-driven, startup health check, generic pricing registry; 401/429/timeout →
       INFERENCE_FAILED, never closed clean=True.
 - [ ] F2. Hardened Docker primary runtime: network=none, read-only rootfs, sized
@@ -47,7 +48,7 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 - [ ] F7. Demonstrability: scripts/demo_runaway.py CPU-burning workload needs NO LLM
       (direct code-execution mode); ALERT→KILL deterministic in dev; integration
       test asserts ladder transitions in the ledger.
-- [ ] F8. Fail-closed everywhere: 5 consecutive governor errors → KILL; watchdog
+- [x] F8. Fail-closed everywhere: 5 consecutive governor errors → KILL; watchdog
       kills on 15 s heartbeat stall; inference revoked during kill; every
       intervention records requested / applied / verified separately.
 
@@ -61,7 +62,7 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P4 | PASS | P4 commit | 15 governance tests green incl. free-running ALERT→KILL loop on Windows (simulated runtime) |
 | P5 | PASS | P5 commit | 11 ledger tests green; CLI tamper run: intact exit 0, tampered exit 1 (hash mismatch) |
 | P6 | PASS | P6 commit | 18 routes import; curl /health ok, /ready honest fail-closed (docker+llm absent); 15 API tests green |
-| P7 | pending | — | |
+| P7 | PASS (skip variant) | P7 commit | 87 unit tests green; useful_work integration explicitly skipped (no Docker daemon) — re-run pending |
 | P8 | pending | — | |
 | P9 | pending | — | |
 | P10 | pending | — | |

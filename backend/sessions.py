@@ -54,6 +54,7 @@ class SessionRecord:
     clean: bool | None = None
     error: str | None = None
     runtime_class: str = ""
+    inference_in_flight: bool = False
     revoked: asyncio.Event = field(default_factory=asyncio.Event)
     subscribers: list[asyncio.Queue] = field(default_factory=list)
 
@@ -194,6 +195,14 @@ class SessionManager:
         )
         self.watchdog.register(record.governor)
         await record.governor.start()
+        report = await self.runtime.containment_probe(handle)
+        record.containment = {"checks": report.checks, "all_passed": report.all_passed}
+        await self.ledger.append(record.id, "containment_probe", record.containment)
+        self.broadcast(record, "containment", record.containment)
+        if not report.all_passed:
+            record.error = "containment probe failed"
+            await self.kill(record.id, "containment probe failed (fail-closed)")
+            return record
         record.status = "RUNNING"
         if mode == "agent":
             record.exec_task = asyncio.create_task(self._agent_runner(self, record))
@@ -214,8 +223,9 @@ class SessionManager:
                 "timed_out": result.timed_out,
                 "duration_ms": result.duration_ms,
             }
-            await self.ledger.append(record.id, "exec_result", payload)
-            self.broadcast(record, "exec", payload)
+            if record.status not in TERMINAL_STATES:
+                await self.ledger.append(record.id, "exec_result", payload)
+                self.broadcast(record, "exec", payload)
             if record.revoked.is_set() or (record.governor and record.governor.finished):
                 return
             if result.timed_out:
@@ -249,6 +259,15 @@ class SessionManager:
             "INFERENCE_FAILED": "session_inference_failed",
         }[status]
         await self.ledger.append(record.id, event_type, {"clean": clean, "error": error})
+        if record.handle is not None:
+            proof = await self.runtime.kill(record.handle)
+            verification = {
+                "reason": f"cleanup after {status}",
+                "verified": proof.verified,
+                "detail": proof.detail,
+            }
+            await self.ledger.append(record.id, "termination_verification", verification)
+            self.broadcast(record, "terminated", verification)
         if record.governor:
             await record.governor.stop()
             self.watchdog.unregister(record.id)
@@ -261,6 +280,7 @@ class SessionManager:
         if event_type == "intervention":
             level = payload.get("level")
             if level == "KILL":
+                await self._record_inference_revocation(record)
                 record.status = "KILLED"
                 record.clean = False
                 record.revoked.set()
@@ -321,12 +341,23 @@ class SessionManager:
         await record.governor.manual_resume()
         return record
 
+    async def _record_inference_revocation(self, record: SessionRecord) -> None:
+        """F8: inference revoked during kill is evidenced BEFORE the terminal event."""
+        if record.inference_in_flight:
+            record.inference_in_flight = False
+            await self.ledger.append(
+                record.id,
+                "inference_call",
+                {"ok": True, "revoked": True, "note": "inference revoked during kill; result discarded"},
+            )
+
     async def kill(self, session_id: str, reason: str = "operator kill") -> SessionRecord:
         record = self.sessions.get(session_id)
         if record is None:
             raise KeyError(session_id)
         record.revoked.set()
         if record.governor and not record.governor.finished:
+            await self._record_inference_revocation(record)
             await record.governor.manual_kill(reason)
         elif record.status in ACTIVE_STATES:
             await self.finish(record, "FAILED", clean=False, error=reason)
