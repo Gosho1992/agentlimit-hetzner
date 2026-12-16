@@ -122,4 +122,4 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P11 | PASS | P11 commit | loop & no-progress detection: 11 detector unit tests + 4 real-Docker loop-governance integration tests; full suite 112 passed; tsc + vite build green; SPEC §11 addendum |
 | P12 | PASS | 8f1431c | BYOK vault + usage metering: 18 unit tests + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips; SPEC §12 addendum |
 | P13 | PASS | b6cdad0 | atomic budget reservations + envelopes: 11 unit tests + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips; SPEC §13 addendum |
-| P14 | PASS | P14 commit | evidence packs + blast radius: 15 unit tests + 1 real-Docker pack proof; full suite 162 passed, 0 skips; SPEC §14 addendum |
+| P14 | PASS | 9bc7e6e | evidence packs + blast radius: 15 unit tests + 1 real-Docker pack proof; full suite 162 passed, 0 skips; SPEC §14 addendum |

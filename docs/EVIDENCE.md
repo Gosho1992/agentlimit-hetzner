@@ -13,7 +13,7 @@ a test, or a recorded live run in `docs/DEV_NOTES.md`.
 | Ollama live retry_loop demo | `6e88909` | KILLED + verified termination + ALERT→RECOMMEND→THROTTLE→PAUSE ladder; /ready fully green |
 | P12 BYOK vault + usage metering | `8f1431c` | 18 unit + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips |
 | P13 atomic budget reservations + envelopes | `b6cdad0` | 11 unit + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips |
-| P14 evidence packs + blast radius | P14 commit | 15 unit + 1 real-Docker pack proof; full suite 162 passed, 0 skips |
+| P14 evidence packs + blast radius | `9bc7e6e` | 15 unit + 1 real-Docker pack proof; full suite 162 passed, 0 skips |
 
 ## Test summary
 
