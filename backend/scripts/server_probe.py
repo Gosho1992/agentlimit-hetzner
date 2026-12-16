@@ -17,29 +17,29 @@ import httpx
 
 from backend.scripts.demo_fail_closed import read_env_file
 
-BASE_URL = "http://127.0.0.1:8000"
+DEFAULT_BASE_URL = "http://127.0.0.1:8020"
 
 
-async def _client() -> httpx.AsyncClient:
+async def _client(base_url: str) -> httpx.AsyncClient:
     token = read_env_file().get("ACCESS_TOKEN")
     if not token:
         print("ABORT: ACCESS_TOKEN missing from .env — fill it in (never printed here).")
         raise SystemExit(2)
-    client = httpx.AsyncClient(base_url=BASE_URL, timeout=60)
+    client = httpx.AsyncClient(base_url=base_url, timeout=60)
     resp = await client.post("/api/auth/login", json={"token": token})
     resp.raise_for_status()
     return client
 
 
-async def make_session(code: str) -> None:
-    async with await _client() as client:
+async def make_session(code: str, base_url: str) -> None:
+    async with await _client(base_url) as client:
         resp = await client.post("/api/sessions", json={"mode": "direct", "code": code})
         resp.raise_for_status()
         print(resp.json()["id"])
 
 
-async def fetch_pack(out: str) -> None:
-    async with await _client() as client:
+async def fetch_pack(out: str, base_url: str) -> None:
+    async with await _client(base_url) as client:
         sessions = (await client.get("/api/sessions")).json()
         if not sessions:
             print("ABORT: no sessions on the server; run a demo first.")
@@ -53,6 +53,7 @@ async def fetch_pack(out: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="AgentLimit server acceptance helpers")
+    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     sub = parser.add_subparsers(dest="cmd", required=True)
     session = sub.add_parser("session", help="create a direct session, print its id")
     session.add_argument("--code", required=True)
@@ -60,9 +61,9 @@ def main() -> int:
     pack.add_argument("--out", required=True)
     args = parser.parse_args()
     if args.cmd == "session":
-        asyncio.run(make_session(args.code))
+        asyncio.run(make_session(args.code, args.base_url))
     else:
-        asyncio.run(fetch_pack(args.out))
+        asyncio.run(fetch_pack(args.out, args.base_url))
     return 0
 
 

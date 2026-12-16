@@ -114,7 +114,7 @@ ACCESS_TOKEN=$TOKEN
 GUEST_MODE=true
 COOKIE_SECURE=true
 HOST=127.0.0.1
-PORT=8000
+PORT=8020
 # Inference: operator sets provider/model/key ON THE BOX (never in chat/logs).
 LLM_PROVIDER=openai
 LLM_BASE_URL=

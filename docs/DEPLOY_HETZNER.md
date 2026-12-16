@@ -46,13 +46,13 @@ survives. (22 is allowed BEFORE enable — never lock yourself out.)
     Excludes all secrets/local state; frontend/dist IS shipped (built locally):
 
 ```
-tar czf - --exclude=.git --exclude=.env --exclude=backend/.master.key --exclude=data --exclude=*.db --exclude=.venv --exclude=node_modules --exclude=.pytest_cache --exclude=.pytest_tmp --exclude=.qwen . | ssh root@178.104.48.216 "mkdir -p /root/agentlimit-src && tar xzf - -C /root/agentlimit-src"
+tar czf - --exclude=.git --exclude=.env --exclude=backend/.master.key --exclude=data --exclude=*.db --exclude=.venv --exclude=node_modules --exclude=.pytest_cache --exclude=.pytest_tmp --exclude=.qwen . | ssh root@178.104.48.216 "mkdir -p /opt/agentlimit && tar xzf - -C /opt/agentlimit"
 ```
 
 2.2 Run the installer (idempotent; safe to re-run):
 
 ```
-ssh root@178.104.48.216 "cd /root/agentlimit-src && bash deploy/install_hetzner.sh"
+ssh root@178.104.48.216 "cd /opt/agentlimit && bash deploy/install_hetzner.sh"
 ```
 
 GATE: installer ends with DONE; prints only paths + fingerprints; day-1 gate
@@ -61,7 +61,7 @@ output shows llm_health red ONLY until 2.4 completes (honest fail-closed).
 2.3 Service + proxy gate:
 
 ```
-ssh root@178.104.48.216 "systemctl is-active agentlimit && systemctl is-active nginx && curl -s http://127.0.0.1/health && curl -s http://127.0.0.1/ready"
+ssh root@178.104.48.216 "systemctl is-active agentlimit && systemctl is-active nginx && curl -s -H 'Host: agentlimit.178-104-48-216.sslip.io' http://127.0.0.1/health && curl -s -H 'Host: agentlimit.178-104-48-216.sslip.io' http://127.0.0.1/ready"
 ```
 
 GATE: agentlimit `active`, nginx `active`, /health ok; /ready profile
@@ -92,7 +92,7 @@ enforce mode.
     inspect the container while it runs; token stays in-process):
 
 ```
-ssh root@178.104.48.216 "cd /root/agentlimit-src && ln -sf /etc/agentlimit/.env .env && /opt/agentlimit/.venv/bin/python backend/scripts/server_probe.py session --code 'import time; time.sleep(20)'"
+ssh root@178.104.48.216 "cd /opt/agentlimit && /opt/agentlimit/.venv/bin/python backend/scripts/server_probe.py session --code 'import time; time.sleep(20)'"
 ```
 
 Then, with <SID> from above and <CID> = `docker ps --filter label=agentlimit.session=<SID> -q`:
@@ -107,14 +107,14 @@ Env has no secret names; `docker.sock` ls fails (absent).
 
 ## STEP 3 — server-side acceptance (waiver closers)
 
-All from `/root/agentlimit-src` (the .env symlink from 2.6 lets drivers read
+All from `/opt/agentlimit` (the installer's .env symlink lets drivers read
 the token in-process; nothing secret touches argv). Record every result with
 timestamp + commit hash in `docs/ACCEPTANCE_HETZNER.md`.
 
 3.1 Runaway — REAL cgroup freeze/kill path:
 
 ```
-ssh root@178.104.48.216 "cd /root/agentlimit-src && /opt/agentlimit/.venv/bin/python -c \"import asyncio,json,sys; from backend.scripts.demo_runaway import run_http_demo; from backend.scripts.demo_fail_closed import read_env_file; r=asyncio.run(run_http_demo('http://127.0.0.1:8000', read_env_file().get('ACCESS_TOKEN'), 4.0, 8.0)); print(json.dumps(r,indent=2)); ok=r['status']=='KILLED' and r['verified'] and r['ladder']==['ALERT','RECOMMEND','THROTTLE','PAUSE','KILL']; print('DEMO '+('PASS' if ok else 'FAIL')); sys.exit(0 if ok else 1)\""
+ssh root@178.104.48.216 "cd /opt/agentlimit && /opt/agentlimit/.venv/bin/python -c \"import asyncio,json,sys; from backend.scripts.demo_runaway import run_http_demo; from backend.scripts.demo_fail_closed import read_env_file; r=asyncio.run(run_http_demo('http://127.0.0.1:8020', read_env_file().get('ACCESS_TOKEN'), 4.0, 8.0)); print(json.dumps(r,indent=2)); ok=r['status']=='KILLED' and r['verified'] and r['ladder']==['ALERT','RECOMMEND','THROTTLE','PAUSE','KILL']; print('DEMO '+('PASS' if ok else 'FAIL')); sys.exit(0 if ok else 1)\""
 ```
 
 GATE: DEMO PASS; ledger interventions show cgroup detail strings
@@ -123,8 +123,8 @@ GATE: DEMO PASS; ledger interventions show cgroup detail strings
 3.2 Loop + budget demos (fake providers; Linux cgroups):
 
 ```
-ssh root@178.104.48.216 "cd /root/agentlimit-src && /opt/agentlimit/.venv/bin/python backend/scripts/demo_loop.py"
-ssh root@178.104.48.216 "cd /root/agentlimit-src && /opt/agentlimit/.venv/bin/python backend/scripts/demo_budget.py"
+ssh root@178.104.48.216 "cd /opt/agentlimit && /opt/agentlimit/.venv/bin/python backend/scripts/demo_loop.py"
+ssh root@178.104.48.216 "cd /opt/agentlimit && /opt/agentlimit/.venv/bin/python backend/scripts/demo_budget.py"
 ```
 
 GATE: LOOP DEMO PASS (loop_detected + RECOMMEND/THROTTLE), BUDGET DEMO PASS
@@ -133,7 +133,7 @@ GATE: LOOP DEMO PASS (loop_detected + RECOMMEND/THROTTLE), BUDGET DEMO PASS
 3.3 retry_loop with the configured provider (expect slow but governed):
 
 ```
-ssh root@178.104.48.216 "cd /root/agentlimit-src && /opt/agentlimit/.venv/bin/python backend/scripts/demo_retry_loop.py --base-url http://127.0.0.1:8000"
+ssh root@178.104.48.216 "cd /opt/agentlimit && /opt/agentlimit/.venv/bin/python backend/scripts/demo_retry_loop.py --base-url http://127.0.0.1:8020"
 ```
 
 GATE: RETRY_LOOP DEMO PASS (KILLED or BUDGET_EXCEEDED, verified, >=2 ok calls).
@@ -149,7 +149,7 @@ GATE: exit 0, output contains VALID + COMPLETE.
 3.5 Evidence pack from the server API, re-verified LOCALLY (token in-process):
 
 ```
-ssh root@178.104.48.216 "cd /root/agentlimit-src && /opt/agentlimit/.venv/bin/python backend/scripts/server_probe.py pack --out /root/pack.zip"
+ssh root@178.104.48.216 "cd /opt/agentlimit && /opt/agentlimit/.venv/bin/python backend/scripts/server_probe.py pack --out /root/pack.zip"
 scp root@178.104.48.216:/root/pack.zip .
 ```
 
@@ -204,6 +204,12 @@ E7. Install: bash deploy/install_hetzner.sh (placeholders only, no LLM key);
     healthy docker daemon, uses deadsnakes Python 3.11 on jammy (3.12 system
     on noble), preserves other nginx sites. llm_health gates stay red until
     E8 (human key step), then re-run for full green.
+    PORT SHARING: anchorcv.service owns 127.0.0.1:8000 + nginx server_name _;
+    opening-act owns 8010. AgentLimit therefore binds 127.0.0.1:8020 with
+    dedicated nginx server_name agentlimit.178-104-48-216.sslip.io (sslip.io
+    resolves to the box IP; no domain purchase needed). IP-default traffic
+    still goes to anchorcv exactly as before. Acceptance curls use the Host
+    header; demos use --base-url http://127.0.0.1:8020 (server_probe default).
 E8. HUMAN KEY STEP: stop, print "FILL LLM_API_KEY NOW", wait for "key filled".
 E9. Acceptance: demo_runaway (real cgroup path), demo_loop, demo_budget,
     demo_retry_loop (spend <= $0.25), server_probe pack -> local verify +
