@@ -277,6 +277,39 @@ Design notes / deviations:
   A session without a tracker yields an honest fallback report (gap recorded,
   containment_verified False) rather than a false claim.
 
+## P15 — integration sweep + day-1 gate + v4.1-backend freeze (2026-12-16)
+
+New: `scripts/demo_common.py` (ScriptedProvider stub + shared helpers),
+`scripts/demo_loop.py`, `scripts/demo_byok.py`, `scripts/demo_budget.py`;
+`day1_gate.py` gained five P12–P14 subsystem checks (loop config/tool classes,
+vault master key + open/close, budgets reserve/reconcile/release smoke, evidence
+pack smoke + verify CLI, API route registration). Existing checks unchanged.
+No new product surface. SPEC index updated to §14 / P1–P15.
+
+Results (all live on this machine, real Docker Desktop 29.10.1):
+- `demo_loop.py` → LOOP DEMO PASS (loop_detected ×3, RECOMMEND + THROTTLE,
+  operator KILL verified; fake provider, no Ollama).
+- `demo_byok.py` → BYOK DEMO PASS (mid-run sandbox env attested key-free,
+  usage 240 in / 80 out / $0.000084, masked-only responses, COMPLETED clean).
+- `demo_budget.py` → BUDGET DEMO PASS (BUDGET_EXCEEDED, session envelope named
+  in ledger, spend $0.045 ≤ $0.10 cap, verified termination).
+- `demo_retry_loop.py` (real ollama/llama3.2, unchanged) → RETRY_LOOP DEMO PASS
+  (KILLED, verified, 2 ok calls, ALERT→RECOMMEND→THROTTLE ladder, 17 records).
+- `demo_runaway.py` logic (unchanged; invoked in-process so ACCESS_TOKEN never
+  touches argv) → DEMO PASS (full ALERT→RECOMMEND→THROTTLE→PAUSE→KILL, verified).
+- `pytest backend/tests -q` → 162 passed, 0 skips. `npm run build` → tsc + vite
+  green. `day1_gate.py --dev` → GATE PASS (17 checks, 0 warnings).
+
+Notes:
+- ollama serve was down at sweep start; started it (llama3.2 present) for
+  retry_loop and llm_health. Left running; /ready fully green.
+- Demo stub bug found and fixed during the sweep (harness, not product): the
+  backend startup health probe consumed the stub's first scripted response;
+  ScriptedProvider now distinguishes health probes (max_tokens=1) from session
+  calls, and gates only the first session response.
+- Waivers list unchanged: AppArmor/cgroup enforcement Linux-only, Python 3.13
+  local vs 3.11 target, npm lockfile length. llm_health remains CLOSED.
+
 ## Notes
 
 - `bash` is not guaranteed on Windows. P10's `bash -n deploy/install_hetzner.sh`

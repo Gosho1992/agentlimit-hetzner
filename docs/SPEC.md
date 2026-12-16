@@ -5,7 +5,12 @@ PRIMARY sandbox runtime** (no KVM, no microsandbox). Local dev: **Windows + Dock
 Desktop** — everything must run and be testable there too.
 
 This document is the single authority for architecture, contracts, and acceptance.
-All phases (P1–P10) conform to it. `docs/PARITY.md` tracks the legacy feature checklist.
+All phases (P1–P15) conform to it. `docs/PARITY.md` tracks the legacy feature checklist.
+
+Index: §1–§10 core architecture/contracts/DoD (P1–P10) · §11 loop & no-progress
+detection (P11) · §12 BYOK vault + usage metering (P12) · §13 atomic budget
+reservations + envelopes (P13) · §14 evidence packs + blast radius (P14).
+P15 added no new product surface (integration sweep + day-1 gate + release tag).
 
 ---
 

@@ -14,6 +14,7 @@ a test, or a recorded live run in `docs/DEV_NOTES.md`.
 | P12 BYOK vault + usage metering | `8f1431c` | 18 unit + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips |
 | P13 atomic budget reservations + envelopes | `b6cdad0` | 11 unit + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips |
 | P14 evidence packs + blast radius | `9bc7e6e` | 15 unit + 1 real-Docker pack proof; full suite 162 passed, 0 skips |
+| P15 integration sweep + v4.1-backend freeze | P15 commit | 3 new demos PASS; live runaway + retry_loop PASS unchanged; day1_gate 17 checks 0 WARN; tag v4.1-backend |
 
 ## Test summary
 
@@ -52,7 +53,8 @@ needed; retry_loop used real local ollama/llama3.2.
   carry tokens+cost, and the ledger is key-free after verified kill.
 - Atomic budget envelopes (P13): scoped caps (global/user/credential/session)
   reserved in ONE SQLite BEGIN IMMEDIATE transaction across all applicable
-  envelopes — concurrent callers never jointly exceed. Gateway reserves before
+  envelopes — concurrent callers never jointly exceed (10-way gather of $0.15
+  against $1.00: exactly 6 succeed / 4 exceeded). Gateway reserves before
   any provider call, reconciles with provider usage (overage evidenced as
   budget_overage warn), releases on failure; governor tick enforces
   wall_clock/agent_steps. Real-Docker proofs: session envelope stops an agent
@@ -64,8 +66,11 @@ needed; retry_loop used real local ollama/llama3.2.
   six-file evidence zips (byte-exact ledger, pubkey, blast_radius.json,
   plain-language summary, verification result, README with exact commands).
   Real-Docker proof: runaway session governed to KILLED, pack extracted, the
-  offline CLI verifier exits 0 with VALID + COMPLETE on the extracted ledger,
-  containment_verified True, and pack bytes contain no token/seed material.
+  offline CLI verifier exits 0 with VALID + COMPLETE on the extracted ledger
+  (byte-identical to the live ledger), containment_verified True, and pack
+  bytes contain no token/seed material. Honesty-rule fallback: a session
+  without a tracker yields a gap-recorded report with containment_verified
+  False — never a false claim.
 
 ## Live demos completed (real hardened Docker)
 
@@ -73,7 +78,11 @@ needed; retry_loop used real local ollama/llama3.2.
 |---|---|---|
 | `demo_runaway.py` (HTTP) | PASS | full ladder, verified kill, 13-record ledger offline-verified (68db9fa) |
 | `demo_fail_closed.py` | PASS 3/3 | 401 no-retry, 429 exhaustion (3 requests), invalid key vs real endpoint — all INFERENCE_FAILED, clean=False (a9cd3a6) |
-| `demo_retry_loop.py` (real ollama/llama3.2) | PASS | KILLED, verified termination, 2 inference calls, CPU-driven ladder, 17-record ledger (6e88909) |
+| `demo_retry_loop.py` (real ollama/llama3.2) | PASS | KILLED, verified termination, 2 inference calls, CPU-driven ladder, 17-record ledger (6e88909; re-proven P15 2026-12-16) |
+| `demo_loop.py` (fake provider, P15) | PASS | loop_detected ×3, RECOMMEND + THROTTLE interventions, operator KILL verified |
+| `demo_byok.py` (fake provider, P15) | PASS | mid-run sandbox env key-free, usage 240/80 tokens + $0.000084, masked-only responses |
+| `demo_budget.py` (fake provider, P15) | PASS | BUDGET_EXCEEDED, session envelope in ledger, spend $0.045 ≤ $0.10, verified termination |
+| `demo_runaway.py` (HTTP, re-proven P15) | PASS | full ALERT→RECOMMEND→THROTTLE→PAUSE→KILL ladder, verified kill |
 
 ## Security invariants proven
 
@@ -87,12 +96,25 @@ needed; retry_loop used real local ollama/llama3.2.
 
 ## Remaining work (honest status)
 
-- P12 (BYOK vault + usage metering), P13 (atomic budget reservations +
-  envelopes), and P14 (evidence packs + blast radius) delivered 2026-12-16
-  (SPEC §12–§14). No P15 phase is defined in `docs/SPEC.md`. Resource budgets
-  (P4) and the frontend (P9) were already delivered.
+- P12–P15 delivered 2026-12-16 (SPEC §12–§14 + P15 integration sweep). The
+  v4.1 BACKEND is complete and frozen as tag `v4.1-backend`.
 - Deployment to the Hetzner box via `deploy/install_hetzner.sh` (idempotent,
   systemd + nginx) — not yet executed on a real server.
+
+## Final summary (v4.1-backend freeze, 2026-12-16)
+
+| Phase | Status | Parity closed |
+|---|---|---|
+| P1–P10 | PASS | legacy features 1–10, mandatory fixes F1–F8 |
+| P11 | PASS | loop & no-progress detection (SPEC §11) |
+| P12 | PASS | BYOK vault + usage metering (SPEC §12, items 11–13) |
+| P13 | PASS | atomic budget reservations + envelopes (SPEC §13, items 14–16) |
+| P14 | PASS | evidence packs + blast radius (SPEC §14, items 17–19) |
+| P15 | PASS | integration sweep, day-1 gate 17/17, tag v4.1-backend |
+
+Suite: 162/162, 0 skips. Frontend build green. day1_gate --dev: 17 checks,
+0 warnings. Demos: runaway, retry_loop (real ollama), loop, byok, budget — all
+PASS on real hardened Docker.
 
 ## Waivers
 

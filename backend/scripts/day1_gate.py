@@ -74,6 +74,144 @@ def static_checks() -> list[tuple[str, bool, str]]:
     return results
 
 
+async def p15_checks() -> list[tuple[str, bool, str]]:
+    """P12–P14 subsystem integrity (fatal in every profile). Never silent."""
+    import base64
+    import subprocess
+
+    from backend.config import PROJECT_ROOT
+
+    results: list[tuple[str, bool, str]] = []
+
+    try:
+        from backend.governance.loop_detector import classify_tool
+
+        classes = {
+            "execute_code": classify_tool("execute_code"),
+            "list_files": classify_tool("list_files"),
+            "retry_call": classify_tool("retry_call"),
+            "write_file": classify_tool("write_file"),
+        }
+        ok = (
+            settings.loop_repetition_window > 0
+            and settings.loop_stall_seconds > 0
+            and settings.loop_hard_stop_seconds > 0
+            and classes == {
+                "execute_code": "high_impact", "list_files": "read_only",
+                "retry_call": "retry", "write_file": "write",
+            }
+        )
+        results.append(("loop detector config + tool classes", ok, str(classes)))
+    except Exception as exc:
+        results.append(("loop detector config + tool classes", False, str(exc)))
+
+    try:
+        from backend.credentials.vault import CredentialVault
+
+        vault = CredentialVault(settings.vault_db_file, settings.master_key_file, settings)
+        key_len = len(base64.b64decode(settings.master_key_file.read_text().strip()))
+        gitignored = ".master.key" in (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
+        await vault.list_credentials()  # open/read/close smoke
+        ok = key_len == 32 and gitignored
+        results.append((
+            "vault master key + open/close", ok,
+            f"key={key_len}B gitignored={gitignored} db={settings.vault_db_file}",
+        ))
+    except Exception as exc:
+        results.append(("vault master key + open/close", False, str(exc)))
+
+    try:
+        from backend.budgets.envelopes import BudgetEnvelope, BudgetManager
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = BudgetManager(Path(tmp) / "budgets.db", cfg=settings)
+            await mgr.upsert_envelope(BudgetEnvelope("session", "gate-smoke", max_cost_usd=1.0))
+            res = await mgr.check_and_reserve({"session_id": "gate-smoke"}, 100, 0.2)
+            await mgr.reconcile(res.reservation_id, 90, 0.15)
+            status = await mgr.get_status("session", "gate-smoke")
+            res2 = await mgr.check_and_reserve({"session_id": "gate-smoke"}, 100, 0.2)
+            await mgr.release(res2.reservation_id)
+            status2 = await mgr.get_status("session", "gate-smoke")
+            ok = (
+                not res.exceeded
+                and status["used"]["cost_usd"] == 0.15
+                and status["pending"]["cost_usd"] == 0.0
+                and status2["pending"]["cost_usd"] == 0.0
+            )
+            results.append(("budgets reserve/reconcile/release smoke", ok, "temp envelope $1.00"))
+    except Exception as exc:
+        results.append(("budgets reserve/reconcile/release smoke", False, str(exc)))
+
+    try:
+        from backend.evidence.blast_radius import BlastRadiusTracker
+        from backend.evidence.ledger import EvidenceLedger
+        from backend.evidence.packs import generate_pack
+        from backend.governance.thresholds import Budgets
+        from backend.sessions import SessionRecord
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            key = SigningKey.load_or_create(tmp_path / "key")
+            ledger = EvidenceLedger(tmp_path / "ledger", key, settings.runtime_class)
+            await ledger.append("gate-smoke", "session_created", {"mode": "direct"})
+            await ledger.append("gate-smoke", "session_completed", {"clean": True, "error": None})
+            await ledger.append(
+                "gate-smoke", "termination_verification", {"verified": True, "detail": "smoke"}
+            )
+            record = SessionRecord(
+                id="gate-smoke", mode="direct", role="operator",
+                budgets=Budgets.from_settings(settings), status="COMPLETED", clean=True,
+                runtime_class=settings.runtime_class,
+                blast_radius=BlastRadiusTracker.from_session("gate-smoke", settings, "direct"),
+            )
+            zip_path = generate_pack("gate-smoke", tmp_path / "out", ledger=ledger, record=record)
+            import zipfile
+
+            with zipfile.ZipFile(zip_path) as zf:
+                names = sorted(zf.namelist())
+                (tmp_path / "ledger.jsonl").write_bytes(zf.read("ledger.jsonl"))
+            cli = subprocess.run(
+                [
+                    sys.executable,
+                    str(PROJECT_ROOT / "backend" / "scripts" / "verify_ledger.py"),
+                    str(tmp_path / "ledger.jsonl"), "--pubkey", key.verify_key_hex,
+                ],
+                cwd=str(PROJECT_ROOT), capture_output=True, text=True, timeout=60,
+            )
+            ok = len(names) == 6 and cli.returncode == 0 and "VALID" in cli.stdout
+            results.append((
+                "evidence pack smoke + verify CLI", ok,
+                f"files={len(names)} cli_exit={cli.returncode}",
+            ))
+    except Exception as exc:
+        results.append(("evidence pack smoke + verify CLI", False, str(exc)))
+
+    try:
+        from backend.main import create_app
+
+        paths = {route.path for route in create_app().routes}
+        required = {
+            "/api/credentials", "/api/credentials/{credential_id}",
+            "/api/credentials/{credential_id}/health-check",
+            "/api/budgets", "/api/budgets/status", "/api/budgets/{scope}/{scope_id}",
+            "/api/budgets/{scope}/{scope_id}/usage",
+            "/api/usage", "/api/usage/by-credential", "/api/usage/by-session",
+            "/api/sessions/{session_id}/evidence/pack",
+            "/api/sessions/{session_id}/evidence/blast-radius",
+            "/api/sessions/{session_id}/evidence/summary",
+            "/api/sessions/{session_id}/evidence/verify",
+        }
+        missing = required - paths
+        results.append((
+            "P12-P14 API routes registered", not missing,
+            "all present" if not missing else f"missing: {sorted(missing)}",
+        ))
+    except Exception as exc:
+        results.append(("P12-P14 API routes registered", False, str(exc)))
+
+    return results
+
+
 async def runtime_checks(dev: bool) -> list[tuple[str, bool, str, bool]]:
     """Returns (name, ok, detail, fatal)."""
     key = SigningKey.load_or_create(settings.signing_key_file)
@@ -98,6 +236,11 @@ def main() -> int:
     rows: list[tuple[str, str, str]] = []
     failed = False
     for name, ok, detail in static_checks():
+        status = "PASS" if ok else "FAIL"
+        failed = failed or not ok
+        rows.append((status, name, detail))
+
+    for name, ok, detail in asyncio.run(p15_checks()):
         status = "PASS" if ok else "FAIL"
         failed = failed or not ok
         rows.append((status, name, detail))
