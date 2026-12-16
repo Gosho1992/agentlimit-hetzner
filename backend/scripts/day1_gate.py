@@ -190,7 +190,9 @@ async def p15_checks() -> list[tuple[str, bool, str]]:
     try:
         from backend.main import create_app
 
-        paths = {route.path for route in create_app().routes}
+        # OpenAPI paths are version-stable; newer FastAPI wraps included
+        # routers (_IncludedRouter) which have no .path attribute.
+        paths = set(create_app().openapi().get("paths", {}))
         required = {
             "/api/credentials", "/api/credentials/{credential_id}",
             "/api/credentials/{credential_id}/health-check",
