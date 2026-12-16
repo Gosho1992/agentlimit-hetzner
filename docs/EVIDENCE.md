@@ -1,6 +1,6 @@
 # EVIDENCE — AgentLimit v4.1 (Hetzner Edition)
 
-Progress report as of 2026-12-15. Every claim below is backed by a commit,
+Progress report as of 2026-12-16. Every claim below is backed by a commit,
 a test, or a recorded live run in `docs/DEV_NOTES.md`.
 
 ## Milestone commits
@@ -11,11 +11,12 @@ a test, or a recorded live run in `docs/DEV_NOTES.md`.
 | Live fail-closed inference proof | `a9cd3a6` | 3/3 forced-failure cases → INFERENCE_FAILED, clean=False, verified ledgers |
 | P11 loop & no-progress detection | `209d224` | 11 unit + 4 real-Docker integration tests; SPEC §11 |
 | Ollama live retry_loop demo | `6e88909` | KILLED + verified termination + ALERT→RECOMMEND→THROTTLE→PAUSE ladder; /ready fully green |
+| P12 BYOK vault + usage metering | P12 commit | 18 unit + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips |
 
 ## Test summary
 
-**112/112 green** on Windows 10 + Docker Desktop 29.10.1 (97 core + 15 loop:
-11 detector unit tests, 4 real-Docker loop-governance integration tests).
+**132/132 green** on Windows 10 + Docker Desktop 29.10.1 (97 core + 15 loop +
+20 P12: 12 vault unit, 6 usage unit, 2 real-Docker BYOK integration tests).
 0 skips. Frontend `tsc --noEmit` + `vite build` green. `day1_gate.py --dev`
 GATE PASS. Integration tests use a scripted fake provider where no LLM is
 needed; retry_loop used real local ollama/llama3.2.
@@ -39,6 +40,13 @@ needed; retry_loop used real local ollama/llama3.2.
   per session, independent offline verifier (`verify_ledger.py`).
 - FastAPI backend (REST + SSE, cookie auth, guest caps) + React 18 / TS / Vite
   dashboard (live view, timeline, evidence viewer, demos).
+- BYOK vault + usage metering (P12): envelope-encrypted provider keys
+  (AES-256-GCM DEK wrapped by a gitignored master key), masked-only credential
+  API with secret-scrubbed health checks, per-call usage records
+  (input/output/cached/reasoning tokens + cost) with by-credential/by-session/
+  summary aggregates, and a gateway that decrypts in backend memory only.
+  Real-Docker e2e proves: sandbox env contains no key material, usage rows
+  carry tokens+cost, and the ledger is key-free after verified kill.
 
 ## Live demos completed (real hardened Docker)
 
@@ -60,10 +68,10 @@ needed; retry_loop used real local ollama/llama3.2.
 
 ## Remaining work (honest status)
 
-- No P12–P15 phases are defined in `docs/SPEC.md`. Budgets (P4) and the
-  frontend (P9) are already delivered. The shutdown note's "P12–P15 (vault,
-  budgets, evidence packs, frontend)" is a future wish-list, not a committed
-  plan; vault/evidence-pack features do not exist yet.
+- P12 (BYOK vault + usage metering) delivered 2026-12-16 (SPEC §12). No
+  P13–P15 phases are defined in `docs/SPEC.md`; evidence-pack features remain
+  a wish-list item, not a committed plan. Budgets (P4) and the frontend (P9)
+  were already delivered.
 - Deployment to the Hetzner box via `deploy/install_hetzner.sh` (idempotent,
   systemd + nginx) — not yet executed on a real server.
 

@@ -354,3 +354,38 @@ independent safeguard and is never replaced.
 - The orchestrator emits one ActionRecord per agent step (`execute_code`,
   `finish`); state_change = result fingerprint differs from the previous step.
 - All knobs are SSOT fields in `config.py` (`loop_*`).
+
+---
+
+## 12. BYOK vault + usage metering (P12 addendum)
+
+Provider keys never leave the control plane; the sandbox env stays empty; after
+storage the full key is never returned, logged, or rendered.
+
+- `credentials/vault.py` (`CredentialVault`): master key = 32 random bytes,
+  base64 at `MASTER_KEY_PATH` (dev default `backend/.master.key`, gitignored;
+  POSIX 0600, Windows best-effort). Per credential: random DEK encrypts the API
+  key with AES-256-GCM; the DEK is wrapped with the master key. SQLite stores
+  provider, label, masked_key (last 4), wrapped DEK, ciphertext, model_config,
+  created_at, last_used_at, is_active — never plaintext. `get_decrypted(id)` is
+  the only full-key path, for in-memory gateway use. `health_check(id)` makes a
+  minimal provider call and scrubs the key from every message/error path.
+- `inference/usage.py` (`UsageDB`): `usage_records` rows (session_id,
+  credential_id, provider, model, input/output/cached/reasoning tokens,
+  cost_usd, request_count, ts). Aggregates: `by_credential`, `by_session`,
+  `summary(since)`. Billed/failed attempts are metered too (zero tokens when
+  the provider returned no usage block).
+- `inference/gateway.py` (`InferenceGateway.call(session_id, credential_id,
+  messages, model)`): decrypt in memory only, reuse the adapter's fail-closed
+  retry taxonomy, parse the provider usage block (cached/reasoning where
+  available), cost via the pricing registry, record usage, touch last_used.
+  Keys and Authorization headers are never logged.
+- Agent sessions may carry `credential_id` (agent mode only; validated at
+  create). The orchestrator reserves and calls via the gateway when set; a
+  missing/deleted credential is fail-closed `INFERENCE_FAILED`.
+- API (operator-only): `POST/GET /api/credentials`, `DELETE
+  /api/credentials/{id}`, `POST /api/credentials/{id}/health-check`,
+  `GET /api/usage`, `GET /api/usage/by-credential`, `GET /api/usage/by-session`
+  (optional `since` ISO-8601 filter). Responses are masked-only.
+- Paths are SSOT fields in `config.py` (`master_key_path`, `vault_db_path`,
+  `usage_db_path`).

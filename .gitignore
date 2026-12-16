@@ -12,6 +12,7 @@ htmlcov/
 # Secrets / local state
 .env
 data/
+backend/.master.key
 
 # Frontend
 node_modules/

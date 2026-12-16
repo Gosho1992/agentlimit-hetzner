@@ -58,7 +58,10 @@ def _prompt_token_estimate(messages: list[dict]) -> int:
 
 
 async def run_agent_session(
-    manager: SessionManager, record: SessionRecord, adapter: LLMAdapter
+    manager: SessionManager,
+    record: SessionRecord,
+    adapter: LLMAdapter,
+    gateway=None,
 ) -> None:
     ledger = manager.ledger
     messages: list[dict] = [
@@ -67,13 +70,18 @@ async def run_agent_session(
     ]
     last_result_fp: str | None = None
     last_action_id: str | None = None
+    byok = bool(record.credential_id) and gateway is not None
     try:
+        if byok:
+            provider, model = await gateway.credential_model(record.credential_id)
+        else:
+            provider, model = adapter.provider, adapter.model
         for _step in range(MAX_STEPS):
             if record.revoked.is_set():
                 return
             prompt_est = _prompt_token_estimate(messages)
             reserved_dollars = estimate_cost(
-                adapter.model, adapter.provider, prompt_est, CALL_MAX_TOKENS
+                model, provider, prompt_est, CALL_MAX_TOKENS
             )
             if (
                 record.usage.dollars + reserved_dollars > record.budgets.dollars
@@ -94,7 +102,12 @@ async def run_agent_session(
             )
             try:
                 record.inference_in_flight = True
-                result: InferenceResult = await adapter.complete(messages, max_tokens=CALL_MAX_TOKENS)
+                if byok:
+                    result: InferenceResult = await gateway.call(
+                        record.id, record.credential_id, messages, max_tokens=CALL_MAX_TOKENS
+                    )
+                else:
+                    result = await adapter.complete(messages, max_tokens=CALL_MAX_TOKENS)
             except InferenceError as exc:
                 record.inference_in_flight = False
                 await ledger.append(
@@ -190,5 +203,10 @@ async def run_agent_session(
         await manager.finish(record, "FAILED", clean=False, error="agent step cap reached")
     except RuntimeGoneError:
         pass  # governor handles vanished containers fail-closed
+    except KeyError as exc:
+        # BYOK credential deleted or unknown: fail-closed, never a clean close.
+        await manager.finish(
+            record, "INFERENCE_FAILED", clean=False, error=f"credential unavailable: {exc}"
+        )
     except Exception as exc:
         await manager.finish(record, "FAILED", clean=False, error=str(exc))

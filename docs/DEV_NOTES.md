@@ -171,6 +171,37 @@ Remaining waivers (unchanged, by design):
 - `llm_health` WARN until a provider is configured/running (fail-closed by design).
   **CLOSED 2026-12-15**: ollama installed locally, llama3.2 pulled, /ready all green.
 
+## P12 — BYOK vault + usage metering (2026-12-16)
+
+New: `credentials/vault.py`, `inference/usage.py`, `inference/gateway.py`,
+`api/credentials.py`, `tests/unit/test_vault.py`, `tests/unit/test_usage.py`,
+`tests/integration/test_byok_flow.py`. Config SSOT gained `master_key_path`,
+`vault_db_path`, `usage_db_path`; `Usage` gained cached/reasoning token fields
+(defaults 0, backward-compatible); sessions accept `credential_id` (agent mode
+only, validated at create). SPEC §12 addendum.
+
+Results: unit gate **18 passed**; real-Docker BYOK gate **2 passed**; full suite
+**132 passed, 0 skips**. Frontend untouched (no rebuild needed).
+
+Environment / deviations:
+- New dependency: `cryptography` (AES-256-GCM; PyNaCl does not provide AES-GCM).
+  Installed 46.0.7; requirements pinned `>=42,<47`.
+- Docker Desktop was NOT running at P12 start (engine npipe absent; first
+  integration run produced 2 explicit skips with the standard reason). Started
+  the user-installed Docker Desktop (`%LOCALAPPDATA%\Programs\DockerDesktop`),
+  engine 29.10.1 reachable, re-ran: 2 passed. No waiver needed.
+- Master key file permissions: POSIX hosts get 0600; on Windows this is
+  best-effort only (user-profile ACLs, no chmod equivalent applied). Recorded
+  per SPEC §12; the key file is gitignored (`backend/.master.key`).
+- Credential/usage routes are operator-only (guests cannot store or read keys
+  or spend data). Health-check messages are scrubbed of the full key even when
+  a provider echoes it back in an error body (unit-tested with a mock transport).
+- Billed/failed gateway calls record a usage row with request_count=1 and zero
+  tokens/cost when the provider returned no usage block — attempts are never
+  invisible in the meter.
+- Test settings pin all LLM fields (machine-level LLM_* env vars still override
+  .env via pydantic; user env untouched).
+
 ## Notes
 
 - `bash` is not guaranteed on Windows. P10's `bash -n deploy/install_hetzner.sh`

@@ -27,6 +27,7 @@ class CreateBody(BaseModel):
     code: str = ""
     budgets: dict | None = None
     scenario: str = ""
+    credential_id: str = ""
 
 
 class KillBody(BaseModel):
@@ -52,6 +53,20 @@ async def create_session(body: CreateBody, request: Request):
         raise HTTPException(status_code=400, detail="direct mode requires code")
     if body.mode == "agent" and not body.task.strip():
         raise HTTPException(status_code=400, detail="agent mode requires a task")
+    if body.credential_id:
+        if body.mode != "agent":
+            raise HTTPException(
+                status_code=400, detail="credential_id applies to agent mode only"
+            )
+        vault = getattr(request.app.state, "vault", None)
+        if vault is None:
+            raise HTTPException(status_code=503, detail="credential vault not initialized")
+        try:
+            meta = await vault.get_metadata(body.credential_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="credential not found")
+        if not meta["is_active"]:
+            raise HTTPException(status_code=404, detail="credential not found")
     try:
         record = await _manager(request).create(
             mode=body.mode,
@@ -60,6 +75,7 @@ async def create_session(body: CreateBody, request: Request):
             code=body.code,
             budget_overrides=body.budgets,
             scenario=body.scenario,
+            credential_id=body.credential_id,
         )
     except CapsExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc))

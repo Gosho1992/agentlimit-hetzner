@@ -63,6 +63,19 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
       kills on 15 s heartbeat stall; inference revoked during kill; every
       intervention records requested / applied / verified separately.
 
+## P12 extensions (BYOK)
+
+- [x] 11. BYOK vault: envelope-encrypted credentials (AES-256-GCM DEK wrapped by
+      a master key), masked-only list/get, delete, health-check with secret
+      scrubbing even when a provider echoes the key back.
+      (12 unit tests incl. at-rest ciphertext + gitignored master key checks)
+- [x] 12. Usage metering: per-call usage_records (input/output/cached/reasoning
+      tokens, cost, request_count) + by_credential / by_session / summary(since).
+      (6 unit tests; billed/failed attempts metered)
+- [x] 13. Gateway wiring: credential-backed agent sessions; keys decrypted in
+      backend memory only; sandbox env contains no key material; ledger free of
+      key material after kill. (2 real-Docker e2e tests passed 2026-12-16)
+
 ## Phase log
 
 | Phase | Status | Commit | Notes |
@@ -78,3 +91,4 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P9 | PASS | P9 commit | tsc --noEmit + vite build green; dist served at /; /api/scenarios catalog verified; 88 unit tests |
 | P10 | PASS | P10 commit | bash -n via Git bash OK; day1_gate --dev GATE PASS (12 checks, 3 honest WARN: docker/llm absent) |
 | P11 | PASS | P11 commit | loop & no-progress detection: 11 detector unit tests + 4 real-Docker loop-governance integration tests; full suite 112 passed; tsc + vite build green; SPEC §11 addendum |
+| P12 | PASS | P12 commit | BYOK vault + usage metering: 18 unit tests + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips; SPEC §12 addendum |

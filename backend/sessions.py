@@ -47,6 +47,7 @@ class SessionRecord:
     task: str = ""
     code: str = ""
     scenario: str = ""
+    credential_id: str = ""
     handle: object = None
     governor: Governor | None = None
     exec_task: asyncio.Task | None = None
@@ -69,6 +70,7 @@ class SessionRecord:
             "status": self.status,
             "created_at": datetime.fromtimestamp(self.created_at, timezone.utc).isoformat(),
             "scenario": self.scenario,
+            "credential_id": self.credential_id,
             "task": self.task,
             "budgets": asdict(self.budgets),
             "usage": asdict(self.usage),
@@ -157,6 +159,7 @@ class SessionManager:
         code: str = "",
         budget_overrides: dict | None = None,
         scenario: str = "",
+        credential_id: str = "",
     ) -> SessionRecord:
         if self.runtime is None:
             raise RuntimeUnavailable("Docker runtime unavailable; cannot create sessions")
@@ -172,6 +175,7 @@ class SessionManager:
             task=task,
             code=code,
             scenario=scenario,
+            credential_id=credential_id,
         )
         self.sessions[record.id] = record
         self._hour_starts[role].append(time.time())
@@ -180,6 +184,7 @@ class SessionManager:
             "session_created",
             {
                 "mode": mode, "role": role, "scenario": scenario,
+                "credential_id": credential_id,
                 "budgets": asdict(budgets), "runtime_class": self.cfg.runtime_class,
             },
         )

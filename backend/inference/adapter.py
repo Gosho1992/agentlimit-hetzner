@@ -49,6 +49,8 @@ class InferenceError(Exception):
 class Usage:
     prompt_tokens: int
     completion_tokens: int
+    cached_tokens: int = 0
+    reasoning_tokens: int = 0
 
     @property
     def total_tokens(self) -> int:
@@ -224,12 +226,22 @@ class LLMAdapter:
                 blocks = data["content"]
                 text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
                 u = data["usage"]
-                usage = Usage(int(u["input_tokens"]), int(u["output_tokens"]))
+                cached = int(u.get("cache_read_input_tokens", 0)) + int(
+                    u.get("cache_creation_input_tokens", 0)
+                )
+                usage = Usage(int(u["input_tokens"]), int(u["output_tokens"]), cached, 0)
                 return text, usage, None
             choice = data["choices"][0]
             text = choice["message"]["content"] or ""
             u = data.get("usage") or {}
-            usage = Usage(int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
+            prompt_details = u.get("prompt_tokens_details") or {}
+            completion_details = u.get("completion_tokens_details") or {}
+            usage = Usage(
+                int(u.get("prompt_tokens", 0)),
+                int(u.get("completion_tokens", 0)),
+                int(prompt_details.get("cached_tokens", 0)),
+                int(completion_details.get("reasoning_tokens", 0)),
+            )
             reported = u.get("cost") if self.provider == "openrouter" else None
             return text, usage, float(reported) if reported is not None else None
         except (KeyError, IndexError, TypeError, ValueError) as exc:

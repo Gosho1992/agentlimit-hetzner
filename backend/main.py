@@ -14,10 +14,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend.api import auth, evidence, health, sessions
+from backend.api import auth, credentials, evidence, health, sessions
 from backend.config import PROJECT_ROOT, settings
+from backend.credentials.vault import CredentialVault
 from backend.evidence.ledger import EvidenceLedger, SigningKey
 from backend.inference.adapter import LLMAdapter
+from backend.inference.gateway import InferenceGateway
+from backend.inference.usage import UsageDB
 from backend.orchestrator import run_agent_session
 from backend.runtime.hetzner_docker import HardenedDockerRuntime
 from backend.sessions import SessionManager
@@ -30,18 +33,24 @@ async def lifespan(app: FastAPI):
     signing_key = SigningKey.load_or_create(settings.signing_key_file)
     ledger = EvidenceLedger(settings.ledger_path, signing_key, settings.runtime_class)
     adapter = LLMAdapter(settings)
+    vault = CredentialVault(settings.vault_db_file, settings.master_key_file, settings)
+    usage_db = UsageDB(settings.usage_db_file)
+    gateway = InferenceGateway(vault, usage_db, settings)
     runtime = None
     try:
         runtime = HardenedDockerRuntime(settings)
     except Exception as exc:
         log.warning("Docker runtime unavailable at startup: %s", exc)
     manager = SessionManager(runtime, ledger, settings)
-    manager.set_agent_runner(lambda mgr, rec: run_agent_session(mgr, rec, adapter))
+    manager.set_agent_runner(lambda mgr, rec: run_agent_session(mgr, rec, adapter, gateway))
     await manager.start()
 
     app.state.signing_key = signing_key
     app.state.ledger = ledger
     app.state.adapter = adapter
+    app.state.vault = vault
+    app.state.usage_db = usage_db
+    app.state.gateway = gateway
     app.state.runtime = runtime
     app.state.manager = manager
 
@@ -55,6 +64,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await manager.shutdown()
+        await gateway.aclose()
         await adapter.aclose()
 
 
@@ -76,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(sessions.router)
     app.include_router(evidence.router)
+    app.include_router(credentials.router)
 
     dist = PROJECT_ROOT / "frontend" / "dist"
     if dist.exists():

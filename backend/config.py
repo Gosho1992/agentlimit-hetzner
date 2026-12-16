@@ -95,6 +95,12 @@ class Settings(BaseSettings):
     ledger_dir: str = "data/ledger"
     signing_key_path: str = "data/keys/ed25519.key"
 
+    # BYOK vault + usage metering (P12). Provider keys never leave the control
+    # plane; the sandbox env stays empty.
+    master_key_path: str = "backend/.master.key"
+    vault_db_path: str = "data/vault/credentials.db"
+    usage_db_path: str = "data/usage/usage.db"
+
     @property
     def is_linux(self) -> bool:
         return platform.system() == "Linux"
@@ -123,6 +129,18 @@ class Settings(BaseSettings):
     @property
     def seccomp_file(self) -> Path:
         return self._resolve(self.seccomp_profile_path)
+
+    @property
+    def master_key_file(self) -> Path:
+        return self._resolve(self.master_key_path)
+
+    @property
+    def vault_db_file(self) -> Path:
+        return self._resolve(self.vault_db_path)
+
+    @property
+    def usage_db_file(self) -> Path:
+        return self._resolve(self.usage_db_path)
 
     def public_defaults(self) -> dict:
         """SSOT payload served at /api/defaults and consumed by the frontend."""
