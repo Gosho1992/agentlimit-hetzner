@@ -173,6 +173,38 @@ ssh root@178.104.48.216 "tar czf /root/agentlimit-data-$(date +%F).tgz -C /opt/a
 - Service rollback: `systemctl stop agentlimit nginx` leaves the box otherwise
   untouched; previous unit files remain in /etc/systemd/system.
 
+## P16 EXECUTION addendum (2026-12-16, operator-authorized)
+
+Snapshot confirmed by operator; SSH key auth verified. Inference: operator
+fills LLM_PROVIDER=openai / LLM_MODEL=gpt-4o-mini / LLM_API_KEY personally
+(STEP 4 human key step). Failure protocol: any gate failing twice → STOP,
+report, box untouched.
+
+E1. Inventory (read-only): systemd units *agentlimit*, nginx sites, docker
+    ps -a agent containers, paths /opt/agentlimit /var/lib/agentlimit
+    /etc/agentlimit /root|/home agentlimit dirs, df -h /, du -sh each.
+E2. Stop + disable old units; disable old nginx site (keep nginx); stop + rm
+    old agent containers.
+E3. Archive BEFORE delete: tar-over-ssh each old path into
+    ./archive/hetzner-old/<name>.tar.gz; verify locally (size + tar listing).
+E4. Delete old paths on server; docker system prune -f;
+    journalctl --vacuum-size=100M; apt-get clean.
+E5. GATE: df -h before/after, >= 6 GB free; inventory empty.
+E6. Upload: fresh local npm run build; tar czf with exclusions (.env,
+    .master.key, *.db, data/, .git, .venv, node_modules, __pycache__, caches,
+    archive/) over ssh into /opt/agentlimit; GATE: file-count manifest match;
+    assert no .env/.master.key/*.db arrived.
+E7. Install: bash deploy/install_hetzner.sh (placeholders only, no LLM key);
+    gates: is-active agentlimit; nginx :80; /ready profile hetzner_docker;
+    day1_gate --prod; cgroup controllers; aa-status enforce; live container
+    hardening; master key 0600; budgets DB initialized.
+E8. HUMAN KEY STEP: stop, print "FILL LLM_API_KEY NOW", wait for "key filled".
+E9. Acceptance: demo_runaway (real cgroup path), demo_loop, demo_budget,
+    demo_retry_loop (spend <= $0.25), server_probe pack -> local verify +
+    secret scan; record docs/ACCEPTANCE_HETZNER.md.
+E10. Closure: waivers CLOSED, EVIDENCE/PARITY updates, commit+push,
+     tag v4.1-hetzner-live, push tag, final table.
+
 ## Acceptance checklist (record in docs/ACCEPTANCE_HETZNER.md)
 
 - [ ] snapshot confirmed; SSH key auth + Ubuntu 24.04 verified (nproc/RAM)

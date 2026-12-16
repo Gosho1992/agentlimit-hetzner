@@ -52,8 +52,12 @@ usermod -aG docker "$SERVICE_USER"
 
 log "4/10 application files -> $APP_DIR"
 mkdir -p "$APP_DIR"
-cp -r "$REPO_DIR/backend" "$REPO_DIR/deploy" "$REPO_DIR/frontend" \
-      "$REPO_DIR/requirements.txt" "$REPO_DIR/pytest.ini" "$REPO_DIR/.gitignore" "$APP_DIR/"
+if [[ "$REPO_DIR" != "$APP_DIR" ]]; then
+  cp -r "$REPO_DIR/backend" "$REPO_DIR/deploy" "$REPO_DIR/frontend" \
+        "$REPO_DIR/requirements.txt" "$REPO_DIR/pytest.ini" "$REPO_DIR/.gitignore" "$APP_DIR/"
+else
+  log "in-place install (repo already at $APP_DIR); skipping self-copy"
+fi
 mkdir -p "$APP_DIR/data/ledger" "$APP_DIR/data/keys" \
          "$APP_DIR/data/vault" "$APP_DIR/data/usage" "$APP_DIR/data/budgets"
 chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR"
