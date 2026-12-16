@@ -169,8 +169,11 @@ cp "$APP_DIR/deploy/agentlimit.service" /etc/systemd/system/agentlimit.service
 systemctl daemon-reload
 systemctl enable agentlimit
 cp "$APP_DIR/deploy/nginx.conf" /etc/nginx/sites-available/agentlimit
-ln -sf /etc/nginx/sites-available/agentlimit /etc/nginx/sites-enabled/agentlimit
-rm -f /etc/nginx/sites-enabled/default
+# Enable as zz-agentlimit so this site loads LAST: on a shared host the
+# first-loaded site is nginx's default server, and existing sites must keep
+# their IP-default routing. AgentLimit is reached via its own server_name.
+ln -sf /etc/nginx/sites-available/agentlimit /etc/nginx/sites-enabled/zz-agentlimit
+rm -f /etc/nginx/sites-enabled/agentlimit /etc/nginx/sites-enabled/default
 nginx -t
 systemctl reload nginx
 systemctl restart agentlimit

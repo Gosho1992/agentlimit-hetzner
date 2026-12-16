@@ -32,14 +32,18 @@ async def _client(base_url: str) -> httpx.AsyncClient:
 
 
 async def make_session(code: str, base_url: str) -> None:
-    async with await _client(base_url) as client:
+    client = await _client(base_url)
+    try:
         resp = await client.post("/api/sessions", json={"mode": "direct", "code": code})
         resp.raise_for_status()
         print(resp.json()["id"])
+    finally:
+        await client.aclose()
 
 
 async def fetch_pack(out: str, base_url: str) -> None:
-    async with await _client(base_url) as client:
+    client = await _client(base_url)
+    try:
         sessions = (await client.get("/api/sessions")).json()
         if not sessions:
             print("ABORT: no sessions on the server; run a demo first.")
@@ -49,6 +53,8 @@ async def fetch_pack(out: str, base_url: str) -> None:
         resp.raise_for_status()
         Path(out).write_bytes(resp.content)
         print(f"pack saved: {out} ({len(resp.content)} bytes, session {sid})")
+    finally:
+        await client.aclose()
 
 
 def main() -> int:
