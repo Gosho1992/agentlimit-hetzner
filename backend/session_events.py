@@ -74,6 +74,8 @@ async def handle_governor_event(manager, record, event_type: str, payload: dict)
         manager.watchdog.unregister(record.id)
         return
     if event_type == "governor_error":
+        if record.blast_radius:
+            record.blast_radius.record_gap("governor", payload.get("error", "unknown error"))
         if record.status not in TERMINAL_STATES and not record.terminal_recorded:
             await manager.ledger.append(record.id, "governor_error", payload)
         manager.broadcast(record, "governor_error", payload)

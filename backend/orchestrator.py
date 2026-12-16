@@ -137,6 +137,10 @@ async def run_agent_session(
             if record.revoked.is_set():
                 # manager.kill already evidenced the revocation before the terminal event
                 return
+            if byok and record.blast_radius:
+                record.blast_radius.record_actual(
+                    "credential_used", {"credential_id": record.credential_id}
+                )
             manager.commit_usage(record, result.usage.total_tokens, result.cost_usd)
             call_payload = {
                 "ok": True,
@@ -157,6 +161,8 @@ async def run_agent_session(
                 )
                 continue
             if action["action"] == "finish":
+                if record.blast_radius:
+                    record.blast_radius.record_actual("tool_invoked", {"tool": "finish"})
                 await ledger.append(record.id, "exec_result", {"finish_summary": action["summary"]})
                 await manager.record_action(record, ActionRecord(
                     session_id=record.id, agent_id=record.id, step_number=_step + 1,
@@ -169,6 +175,8 @@ async def run_agent_session(
                 ))
                 await manager.finish(record, "COMPLETED", clean=True)
                 return
+            if record.blast_radius:
+                record.blast_radius.record_actual("code_executed", {"code": action["code"]})
             exec_result = await manager.runtime.exec_code(
                 record.handle, action["code"], timeout=min(60.0, record.budgets.wall_seconds)
             )

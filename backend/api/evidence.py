@@ -2,17 +2,22 @@
 
 The tamper demo NEVER modifies the live ledger: it copies a session's ledger to
 a scratch file, flips one recorded fact, and shows the offline verifier catching
-it (legacy feature 6).
+it (legacy feature 6). P14 adds operator-only evidence packs (standalone zip),
+blast-radius reports, plain-language summaries, and on-demand verification.
 """
 from __future__ import annotations
 
 import json
 import shutil
+import tempfile
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 
 from backend.api.auth import require_operator, role_for
 from backend.config import settings
+from backend.evidence.packs import build_summary, generate_pack, _report_for
 from backend.evidence.verifier import verify_file, verify_records
 
 router = APIRouter(prefix="/api", tags=["evidence"])
@@ -40,6 +45,75 @@ async def session_evidence(session_id: str, request: Request):
             "summary": verification.summary(),
             "errors": verification.errors,
         },
+    }
+
+
+def _operator_record(request: Request, session_id: str):
+    require_operator(request)
+    record = request.app.state.manager.get(session_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    return record
+
+
+async def _usage_rows(request: Request, session_id: str) -> list[dict]:
+    usage_db = getattr(request.app.state, "usage_db", None)
+    if usage_db is None:
+        return []
+    return [r for r in await usage_db.by_session() if r["session_id"] == session_id]
+
+
+@router.get("/sessions/{session_id}/evidence/pack")
+async def evidence_pack(session_id: str, request: Request):
+    record = _operator_record(request, session_id)
+    rows = await _usage_rows(request, session_id)
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_path = generate_pack(
+            session_id, Path(tmp), ledger=request.app.state.ledger,
+            record=record, usage_rows=rows,
+        )
+        data = zip_path.read_bytes()
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="agentlimit-evidence-{session_id}.zip"'
+        },
+    )
+
+
+@router.get("/sessions/{session_id}/evidence/blast-radius")
+async def evidence_blast_radius(session_id: str, request: Request):
+    record = _operator_record(request, session_id)
+    return _report_for(record).as_dict()
+
+
+@router.get("/sessions/{session_id}/evidence/summary")
+async def evidence_summary(session_id: str, request: Request):
+    record = _operator_record(request, session_id)
+    records = request.app.state.ledger.read(session_id)
+    rows = await _usage_rows(request, session_id)
+    return {
+        "session_id": session_id,
+        "summary_md": build_summary(record, records, _report_for(record), rows),
+    }
+
+
+@router.post("/sessions/{session_id}/evidence/verify")
+async def evidence_verify(session_id: str, request: Request):
+    _operator_record(request, session_id)
+    ledger = request.app.state.ledger
+    records = ledger.read(session_id)
+    result = verify_records(records, ledger.signing_key.verify_key_hex)
+    return {
+        "session_id": session_id,
+        "ok": result.ok,
+        "status": "VALID" if result.ok else "INVALID",
+        "complete": result.ok,
+        "records": result.records,
+        "signatures_checked": result.signatures_checked,
+        "errors": result.errors,
+        "summary": result.summary(),
     }
 
 

@@ -91,6 +91,20 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
       in the ledger). Operator-only budgets API (CRUD/status/usage/forecast).
       (11 unit + 3 real-Docker enforcement tests passed 2026-12-16)
 
+## P14 extensions (evidence packs)
+
+- [x] 17. Blast-radius tracker: allowed (runtime config + containment probe) vs
+      actual (orchestrator/gateway/probe feeds); violations, unused permissions,
+      containment_verified, honest evidence_gaps. (8 unit tests)
+- [x] 18. Evidence packs: zip with exactly six files (ledger, pubkey,
+      blast_radius.json, plain-language summary.md, verification_result.json,
+      README with exact verify commands); operator-only pack/blast-radius/
+      summary/verify endpoints. (7 unit tests)
+- [x] 19. Real-Docker pack proof: runaway -> governed kill -> pack -> extracted
+      ledger verified by the offline CLI (exit 0, VALID + COMPLETE);
+      containment_verified True; pack bytes scanned for token/seed material —
+      absent. (1 integration test passed 2026-12-16)
+
 ## Phase log
 
 | Phase | Status | Commit | Notes |
@@ -108,3 +122,4 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P11 | PASS | P11 commit | loop & no-progress detection: 11 detector unit tests + 4 real-Docker loop-governance integration tests; full suite 112 passed; tsc + vite build green; SPEC §11 addendum |
 | P12 | PASS | 8f1431c | BYOK vault + usage metering: 18 unit tests + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips; SPEC §12 addendum |
 | P13 | PASS | b6cdad0 | atomic budget reservations + envelopes: 11 unit tests + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips; SPEC §13 addendum |
+| P14 | PASS | P14 commit | evidence packs + blast radius: 15 unit tests + 1 real-Docker pack proof; full suite 162 passed, 0 skips; SPEC §14 addendum |

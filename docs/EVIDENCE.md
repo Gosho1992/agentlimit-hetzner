@@ -13,12 +13,13 @@ a test, or a recorded live run in `docs/DEV_NOTES.md`.
 | Ollama live retry_loop demo | `6e88909` | KILLED + verified termination + ALERT→RECOMMEND→THROTTLE→PAUSE ladder; /ready fully green |
 | P12 BYOK vault + usage metering | `8f1431c` | 18 unit + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips |
 | P13 atomic budget reservations + envelopes | `b6cdad0` | 11 unit + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips |
+| P14 evidence packs + blast radius | P14 commit | 15 unit + 1 real-Docker pack proof; full suite 162 passed, 0 skips |
 
 ## Test summary
 
-**146/146 green** on Windows 10 + Docker Desktop 29.10.1 (97 core + 15 loop +
-20 P12 + 14 P13: 11 budget unit incl. a 10-way atomic-reservation concurrency
-test, 3 real-Docker budget-enforcement integration tests).
+**162/162 green** on Windows 10 + Docker Desktop 29.10.1 (97 core + 15 loop +
+20 P12 + 14 P13 + 16 P14: 8 blast-radius unit, 7 pack unit, 1 real-Docker
+pack-proof integration test).
 0 skips. Frontend `tsc --noEmit` + `vite build` green. `day1_gate.py --dev`
 GATE PASS. Integration tests use a scripted fake provider where no LLM is
 needed; retry_loop used real local ollama/llama3.2.
@@ -58,6 +59,13 @@ needed; retry_loop used real local ollama/llama3.2.
   at BUDGET_EXCEEDED under the cap; a shared credential envelope bounds
   aggregate spend across 3 concurrent sessions; budget exceed during an active
   loop wins over AGENT_STUCK with both signals in the ledger.
+- Evidence packs + blast radius (P14): allowed-vs-actual permission tracking
+  (violations, unused permissions, honest evidence gaps), and standalone
+  six-file evidence zips (byte-exact ledger, pubkey, blast_radius.json,
+  plain-language summary, verification result, README with exact commands).
+  Real-Docker proof: runaway session governed to KILLED, pack extracted, the
+  offline CLI verifier exits 0 with VALID + COMPLETE on the extracted ledger,
+  containment_verified True, and pack bytes contain no token/seed material.
 
 ## Live demos completed (real hardened Docker)
 
@@ -79,11 +87,10 @@ needed; retry_loop used real local ollama/llama3.2.
 
 ## Remaining work (honest status)
 
-- P12 (BYOK vault + usage metering) and P13 (atomic budget reservations +
-  envelopes) delivered 2026-12-16 (SPEC §12–§13). No P14–P15 phases are defined
-  in `docs/SPEC.md`; evidence-pack features remain a wish-list item, not a
-  committed plan. Resource budgets (P4) and the frontend (P9) were already
-  delivered.
+- P12 (BYOK vault + usage metering), P13 (atomic budget reservations +
+  envelopes), and P14 (evidence packs + blast radius) delivered 2026-12-16
+  (SPEC §12–§14). No P15 phase is defined in `docs/SPEC.md`. Resource budgets
+  (P4) and the frontend (P9) were already delivered.
 - Deployment to the Hetzner box via `deploy/install_hetzner.sh` (idempotent,
   systemd + nginx) — not yet executed on a real server.
 

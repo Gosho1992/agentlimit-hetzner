@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
 from backend.config import Settings, settings as default_settings
+from backend.evidence.blast_radius import BlastRadiusTracker
 from backend.evidence.ledger import EvidenceLedger
 from backend.governance.engine import Governor
 from backend.governance.thresholds import Budgets, UsageCounters
@@ -52,6 +53,7 @@ class SessionRecord:
     governor: Governor | None = None
     exec_task: asyncio.Task | None = None
     containment: dict | None = None
+    blast_radius: BlastRadiusTracker | None = None
     clean: bool | None = None
     error: str | None = None
     runtime_class: str = ""
@@ -214,6 +216,10 @@ class SessionManager:
         await record.governor.start()
         report = await self.runtime.containment_probe(handle)
         record.containment = {"checks": report.checks, "all_passed": report.all_passed}
+        record.blast_radius = BlastRadiusTracker.from_session(
+            record.id, self.cfg, mode, credential_id
+        )
+        record.blast_radius.record_probe(report.checks)
         await self.ledger.append(record.id, "containment_probe", record.containment)
         self.broadcast(record, "containment", record.containment)
         if not report.all_passed:
@@ -232,6 +238,8 @@ class SessionManager:
 
     async def _run_direct(self, record: SessionRecord) -> None:
         try:
+            if record.blast_radius:
+                record.blast_radius.record_actual("code_executed", {"code": record.code})
             result = await self.runtime.exec_code(
                 record.handle, record.code, timeout=record.budgets.wall_seconds + 5
             )

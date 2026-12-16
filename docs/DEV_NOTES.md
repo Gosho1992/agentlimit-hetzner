@@ -244,6 +244,39 @@ Design notes / deviations:
   loop-vs-budget test paces responses 0.6 s so the no_progress stall (0.5 s)
   fires on action 2/3 before the envelope refuses the next reservation.
 
+## P14 — evidence packs + blast radius (2026-12-16)
+
+New: `evidence/blast_radius.py`, `evidence/packs.py`,
+`tests/unit/test_blast_radius.py`, `tests/unit/test_packs.py`,
+`tests/integration/test_evidence_packs.py`. Evidence API gained operator-only
+pack/blast-radius/summary/verify routes; `verify_ledger.py` CLI additionally
+prints `VALID: COMPLETE - all N records checked` on success (exit codes and the
+existing summary line unchanged; no consumer asserted the old wording).
+SPEC §14 addendum.
+
+Results: unit gate **15 passed**; real-Docker pack gate **1 passed**; full
+suite **162 passed, 0 skips**. Docker Desktop already running from P13.
+
+Design notes / deviations:
+- Honesty rule implemented literally: file telemetry is static inspection of
+  executed code (sandbox path literals) + the exec workdir, labeled in the
+  report/summary as NOT a full filesystem audit; unobserved behavior is never
+  claimed as absent. Governor errors feed `evidence_gaps`; gaps do not flip
+  containment_verified (only violations do), and packs still generate.
+- Tracker is created at session start from runtime config; failed containment
+  probe checks become violations (network_isolation failure also records a
+  network attempt). Orchestrator feeds tools/paths/credentials; direct mode
+  feeds its single exec.
+- Pack ledger.jsonl is a byte-exact copy of the live ledger file; the
+  integration test asserts byte equality and runs the real CLI subprocess on
+  the extracted copy (exit 0 + VALID + COMPLETE).
+- Secret scan in the integration test covers ACCESS_TOKEN, the Ed25519 signing
+  seed (hex), and LLM_API_KEY when set — all absent from pack bytes. The pack
+  intentionally contains only the PUBLIC verify key.
+- Sessions are in-memory; packs are generated on demand from the live manager.
+  A session without a tracker yields an honest fallback report (gap recorded,
+  containment_verified False) rather than a false claim.
+
 ## Notes
 
 - `bash` is not guaranteed on Windows. P10's `bash -n deploy/install_hetzner.sh`

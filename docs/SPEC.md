@@ -434,3 +434,39 @@ which remain independent safeguards.
   (history + active reservations).
 - User scope is keyed by session role (operator/guest) on this single-operator
   deployment. Paths/TTL are SSOT fields in `config.py`.
+
+---
+
+## 14. Evidence packs + blast radius (P14 addendum)
+
+Honesty rule: a pack may never claim more than the evidence proves. Telemetry
+limits and monitoring gaps are stated explicitly; shared-kernel runtime class
+is never dressed up as microVM isolation. Reuses the existing containment
+probe and ledger — no duplication.
+
+- `evidence/blast_radius.py`: `BlastRadiusTracker(session_id,
+  allowed_permissions)` — allowed = {network: none, filesystem: [/tmp,
+  /workspace], tools, credentials, resource_limits} sourced from runtime config
+  at session start; containment probe results fed via `record_probe` (failed
+  checks become violations). `record_actual` feeds from the orchestrator
+  (tools, path literals in executed code + exec workdir), the gateway path
+  (credentials used), and governor errors (`record_gap`). `generate_report()`
+  → allowed vs actual, violations (any actual outside allowed),
+  unused_permissions, `containment_verified` (zero violations),
+  `evidence_gaps` (failed telemetry recorded honestly; pack still generates),
+  `runtime_class`. File telemetry is static code inspection + workdir, NOT a
+  full filesystem/network audit — labeled as such in the report and summary.
+- `evidence/packs.py`: `generate_pack(session_id, output_dir, *, ledger,
+  record, usage_rows)` → zip with EXACTLY six files: `ledger.jsonl` (byte-exact
+  copy), `public_key.txt`, `blast_radius.json`, `summary.md` (plain language:
+  allowed / actually did / intervention timeline with human-readable reasons /
+  end-state + verified termination facts / tokens+cost from session counters
+  and usage DB / how to verify), `verification_result.json` (offline verifier
+  output incl. VALID/INVALID + complete), `README.md` (standalone verification
+  instructions with exact commands).
+- `scripts/verify_ledger.py` additionally prints `VALID: COMPLETE - all N
+  records checked` on success (exit codes unchanged).
+- API (operator-only): `GET /api/sessions/{id}/evidence/pack` (zip download,
+  generated on demand), `GET .../evidence/blast-radius`, `GET
+  .../evidence/summary`, `POST .../evidence/verify` (runs the offline verifier
+  logic, returns the result).

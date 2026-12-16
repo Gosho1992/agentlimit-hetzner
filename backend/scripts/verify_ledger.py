@@ -32,6 +32,10 @@ def main() -> int:
 
     result = verify_file(Path(args.ledger), pubkey)
     print(result.summary())
+    if result.ok:
+        print(f"VALID: COMPLETE - all {result.records} records checked (chain + signatures)")
+    else:
+        print("INVALID: verification failed")
     for error in result.errors:
         print(f"  - {error}")
     return 0 if result.ok else 1
