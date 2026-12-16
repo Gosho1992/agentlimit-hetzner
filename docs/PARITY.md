@@ -107,4 +107,4 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P10 | PASS | P10 commit | bash -n via Git bash OK; day1_gate --dev GATE PASS (12 checks, 3 honest WARN: docker/llm absent) |
 | P11 | PASS | P11 commit | loop & no-progress detection: 11 detector unit tests + 4 real-Docker loop-governance integration tests; full suite 112 passed; tsc + vite build green; SPEC §11 addendum |
 | P12 | PASS | 8f1431c | BYOK vault + usage metering: 18 unit tests + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips; SPEC §12 addendum |
-| P13 | PASS | P13 commit | atomic budget reservations + envelopes: 11 unit tests + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips; SPEC §13 addendum |
+| P13 | PASS | b6cdad0 | atomic budget reservations + envelopes: 11 unit tests + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips; SPEC §13 addendum |

@@ -12,7 +12,7 @@ a test, or a recorded live run in `docs/DEV_NOTES.md`.
 | P11 loop & no-progress detection | `209d224` | 11 unit + 4 real-Docker integration tests; SPEC §11 |
 | Ollama live retry_loop demo | `6e88909` | KILLED + verified termination + ALERT→RECOMMEND→THROTTLE→PAUSE ladder; /ready fully green |
 | P12 BYOK vault + usage metering | `8f1431c` | 18 unit + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips |
-| P13 atomic budget reservations + envelopes | P13 commit | 11 unit + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips |
+| P13 atomic budget reservations + envelopes | `b6cdad0` | 11 unit + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips |
 
 ## Test summary
 
