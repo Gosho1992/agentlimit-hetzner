@@ -14,7 +14,7 @@ a test, or a recorded live run in `docs/DEV_NOTES.md`.
 | P12 BYOK vault + usage metering | `8f1431c` | 18 unit + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips |
 | P13 atomic budget reservations + envelopes | `b6cdad0` | 11 unit + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips |
 | P14 evidence packs + blast radius | `9bc7e6e` | 15 unit + 1 real-Docker pack proof; full suite 162 passed, 0 skips |
-| P15 integration sweep + v4.1-backend freeze | P15 commit | 3 new demos PASS; live runaway + retry_loop PASS unchanged; day1_gate 17 checks 0 WARN; tag v4.1-backend |
+| P15 integration sweep + v4.1-backend freeze | `81d591a` | 3 new demos PASS; live runaway + retry_loop PASS unchanged; day1_gate 17 checks 0 WARN; tag v4.1-backend |
 
 ## Test summary
 

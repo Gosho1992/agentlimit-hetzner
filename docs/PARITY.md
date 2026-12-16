@@ -123,4 +123,4 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P12 | PASS | 8f1431c | BYOK vault + usage metering: 18 unit tests + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips; SPEC §12 addendum |
 | P13 | PASS | b6cdad0 | atomic budget reservations + envelopes: 11 unit tests + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips; SPEC §13 addendum |
 | P14 | PASS | 9bc7e6e | evidence packs + blast radius: 15 unit tests + 1 real-Docker pack proof; full suite 162 passed, 0 skips; SPEC §14 addendum |
-| P15 | PASS | P15 commit | integration sweep: 3 new fake-provider demos PASS (loop/byok/budget); live runaway + retry_loop PASS unchanged; day1_gate --dev 17 checks 0 WARN; 162 tests + npm build green; tagged v4.1-backend |
+| P15 | PASS | 81d591a | integration sweep: 3 new fake-provider demos PASS (loop/byok/budget); live runaway + retry_loop PASS unchanged; day1_gate --dev 17 checks 0 WARN; 162 tests + npm build green; tagged v4.1-backend |
