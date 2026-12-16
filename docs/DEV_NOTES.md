@@ -310,6 +310,36 @@ Notes:
 - Waivers list unchanged: AppArmor/cgroup enforcement Linux-only, Python 3.13
   local vs 3.11 target, npm lockfile length. llm_health remains CLOSED.
 
+## P16 pre-flight — Hetzner deploy preparation (2026-12-16, local only)
+
+Target: root@178.104.48.216 (operator-provided). Inference choice: provider
+key — operator fills LLM_* on the box personally; no keys in chat/argv/logs.
+Remote install NOT started: STEP 0 confirmations (fresh 24.04 + SSH key auth +
+snapshot) still pending from the operator.
+
+- **Python decision: system 3.12 on Ubuntu 24.04** (was deadsnakes 3.11).
+  Code is 3.11+ compatible and verified locally on 3.13; all dependencies ship
+  3.12 wheels. Sandbox guest image stays python:3.11-alpine (independent).
+- Installer v4.1 gaps closed: cryptography via requirements; secrets
+  (ACCESS_TOKEN, ed25519 seed, vault master key) generated into /etc/agentlimit
+  (dir 750 root:agentlimit, files 600 agentlimit) with ONLY paths + sha256
+  fingerprints printed; .env template gained SIGNING_KEY_PATH/MASTER_KEY_PATH/
+  VAULT_DB_PATH/USAGE_DB_PATH/BUDGETS_DB_PATH/BUDGET_RESERVATION_TTL_SECONDS/
+  LOOP_*; data/{vault,usage,budgets} created; AppArmor profile copied to
+  /etc/apparmor.d + apparmor_parser -r + aa-enforce; seccomp shipped via deploy/
+  copy; systemd EnvironmentFile moved to /etc/agentlimit/.env (symlinked into
+  the app dir for in-process readers); day1_gate gained explicit --prod.
+- New helper `scripts/server_probe.py` (session/pack subcommands) keeps
+  acceptance commands simple and the token in-process (no argv secrets).
+- docs/DEPLOY_HETZNER.md: ordered explicit commands + gates, rollback
+  (snapshot / idempotent re-run / data+etc backup), acceptance checklist.
+- Deviation: repo transport is **tar-over-ssh** (Windows cmd has no rsync);
+  same exclusions as the rsync plan (.env, .master.key, *.db, data/, .git,
+  .venv, node_modules, pytest caches, .qwen). frontend/dist IS shipped.
+- Verification: Git-bash `bash -n` OK; day1_gate --dev GATE PASS (17 checks,
+  1 WARN llm_health cold-model timeout — dev warning by design); full suite
+  162 passed, 0 skips.
+
 ## Notes
 
 - `bash` is not guaranteed on Windows. P10's `bash -n deploy/install_hetzner.sh`

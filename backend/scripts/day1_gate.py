@@ -2,7 +2,8 @@
 
   python backend/scripts/day1_gate.py --dev   # dev machine: artifact/config integrity
                                             # is fatal; Docker/LLM availability is WARN
-  python backend/scripts/day1_gate.py         # production: full readiness is fatal
+  python backend/scripts/day1_gate.py --prod  # production: full readiness is fatal
+  python backend/scripts/day1_gate.py         # same as --prod (default)
 
 Exit 0 = gate passed; 1 = fatal failure. Never silently skips a check.
 """
@@ -231,7 +232,10 @@ async def runtime_checks(dev: bool) -> list[tuple[str, bool, str, bool]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="AgentLimit day-1 gate")
     parser.add_argument("--dev", action="store_true", help="dev mode: Docker/LLM are warnings")
+    parser.add_argument("--prod", action="store_true", help="production mode (default): full readiness is fatal")
     args = parser.parse_args()
+    if args.dev and args.prod:
+        parser.error("--dev and --prod are mutually exclusive")
 
     rows: list[tuple[str, str, str]] = []
     failed = False

@@ -1,0 +1,70 @@
+"""Server-side acceptance helpers (P16). Token read in-process from .env;
+never in argv, never printed.
+
+  python backend/scripts/server_probe.py session --code "import time; time.sleep(20)"
+  python backend/scripts/server_probe.py pack --out /root/pack.zip
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import httpx
+
+from backend.scripts.demo_fail_closed import read_env_file
+
+BASE_URL = "http://127.0.0.1:8000"
+
+
+async def _client() -> httpx.AsyncClient:
+    token = read_env_file().get("ACCESS_TOKEN")
+    if not token:
+        print("ABORT: ACCESS_TOKEN missing from .env — fill it in (never printed here).")
+        raise SystemExit(2)
+    client = httpx.AsyncClient(base_url=BASE_URL, timeout=60)
+    resp = await client.post("/api/auth/login", json={"token": token})
+    resp.raise_for_status()
+    return client
+
+
+async def make_session(code: str) -> None:
+    async with await _client() as client:
+        resp = await client.post("/api/sessions", json={"mode": "direct", "code": code})
+        resp.raise_for_status()
+        print(resp.json()["id"])
+
+
+async def fetch_pack(out: str) -> None:
+    async with await _client() as client:
+        sessions = (await client.get("/api/sessions")).json()
+        if not sessions:
+            print("ABORT: no sessions on the server; run a demo first.")
+            raise SystemExit(2)
+        sid = sessions[0]["id"]
+        resp = await client.get(f"/api/sessions/{sid}/evidence/pack")
+        resp.raise_for_status()
+        Path(out).write_bytes(resp.content)
+        print(f"pack saved: {out} ({len(resp.content)} bytes, session {sid})")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="AgentLimit server acceptance helpers")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    session = sub.add_parser("session", help="create a direct session, print its id")
+    session.add_argument("--code", required=True)
+    pack = sub.add_parser("pack", help="download the newest session's evidence pack")
+    pack.add_argument("--out", required=True)
+    args = parser.parse_args()
+    if args.cmd == "session":
+        asyncio.run(make_session(args.code))
+    else:
+        asyncio.run(fetch_pack(args.out))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
