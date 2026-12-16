@@ -55,6 +55,7 @@ class SessionRecord:
     clean: bool | None = None
     error: str | None = None
     runtime_class: str = ""
+    agent_steps: int = 0
     inference_in_flight: bool = False
     termination_verified: bool = False
     terminal_recorded: bool = False
@@ -88,10 +89,12 @@ class SessionManager:
         runtime: Runtime | None,
         ledger: EvidenceLedger,
         cfg: Settings | None = None,
+        budgets=None,
     ):
         self.runtime = runtime
         self.ledger = ledger
         self.cfg = cfg or default_settings
+        self.budgets = budgets
         self.sessions: dict[str, SessionRecord] = {}
         self._hour_starts: dict[str, list[float]] = {"operator": [], "guest": []}
         self._day_tokens: dict[str, int] = {}
@@ -199,6 +202,13 @@ class SessionManager:
             usage_source=lambda: record.usage,
             record_event=lambda t, p: self._on_governor_event(record, t, p),
             cfg=self.cfg,
+            budget_manager=self.budgets,
+            session_ctx={
+                "session_id": record.id,
+                "credential_id": record.credential_id,
+                "user_id": record.role,
+            },
+            steps_source=lambda: record.agent_steps,
         )
         self.watchdog.register(record.governor)
         await record.governor.start()

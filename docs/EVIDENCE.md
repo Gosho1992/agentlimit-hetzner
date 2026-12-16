@@ -12,11 +12,13 @@ a test, or a recorded live run in `docs/DEV_NOTES.md`.
 | P11 loop & no-progress detection | `209d224` | 11 unit + 4 real-Docker integration tests; SPEC §11 |
 | Ollama live retry_loop demo | `6e88909` | KILLED + verified termination + ALERT→RECOMMEND→THROTTLE→PAUSE ladder; /ready fully green |
 | P12 BYOK vault + usage metering | `8f1431c` | 18 unit + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips |
+| P13 atomic budget reservations + envelopes | P13 commit | 11 unit + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips |
 
 ## Test summary
 
-**132/132 green** on Windows 10 + Docker Desktop 29.10.1 (97 core + 15 loop +
-20 P12: 12 vault unit, 6 usage unit, 2 real-Docker BYOK integration tests).
+**146/146 green** on Windows 10 + Docker Desktop 29.10.1 (97 core + 15 loop +
+20 P12 + 14 P13: 11 budget unit incl. a 10-way atomic-reservation concurrency
+test, 3 real-Docker budget-enforcement integration tests).
 0 skips. Frontend `tsc --noEmit` + `vite build` green. `day1_gate.py --dev`
 GATE PASS. Integration tests use a scripted fake provider where no LLM is
 needed; retry_loop used real local ollama/llama3.2.
@@ -47,6 +49,15 @@ needed; retry_loop used real local ollama/llama3.2.
   summary aggregates, and a gateway that decrypts in backend memory only.
   Real-Docker e2e proves: sandbox env contains no key material, usage rows
   carry tokens+cost, and the ledger is key-free after verified kill.
+- Atomic budget envelopes (P13): scoped caps (global/user/credential/session)
+  reserved in ONE SQLite BEGIN IMMEDIATE transaction across all applicable
+  envelopes — concurrent callers never jointly exceed. Gateway reserves before
+  any provider call, reconciles with provider usage (overage evidenced as
+  budget_overage warn), releases on failure; governor tick enforces
+  wall_clock/agent_steps. Real-Docker proofs: session envelope stops an agent
+  at BUDGET_EXCEEDED under the cap; a shared credential envelope bounds
+  aggregate spend across 3 concurrent sessions; budget exceed during an active
+  loop wins over AGENT_STUCK with both signals in the ledger.
 
 ## Live demos completed (real hardened Docker)
 
@@ -68,10 +79,11 @@ needed; retry_loop used real local ollama/llama3.2.
 
 ## Remaining work (honest status)
 
-- P12 (BYOK vault + usage metering) delivered 2026-12-16 (SPEC §12). No
-  P13–P15 phases are defined in `docs/SPEC.md`; evidence-pack features remain
-  a wish-list item, not a committed plan. Budgets (P4) and the frontend (P9)
-  were already delivered.
+- P12 (BYOK vault + usage metering) and P13 (atomic budget reservations +
+  envelopes) delivered 2026-12-16 (SPEC §12–§13). No P14–P15 phases are defined
+  in `docs/SPEC.md`; evidence-pack features remain a wish-list item, not a
+  committed plan. Resource budgets (P4) and the frontend (P9) were already
+  delivered.
 - Deployment to the Hetzner box via `deploy/install_hetzner.sh` (idempotent,
   systemd + nginx) — not yet executed on a real server.
 

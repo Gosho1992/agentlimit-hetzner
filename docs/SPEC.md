@@ -239,7 +239,9 @@ Each line is a canonical-JSON record:
 - Event types: `session_created`, `containment_probe`, `inference_call`,
   `inference_reserved`, `intervention`, `state_change`, `governor_error`,
   `exec_result`, `session_completed`, `session_killed`, `session_inference_failed`,
-  `session_failed`, `termination_verification`, `pause`, `resume`.
+  `session_failed`, `termination_verification`, `pause`, `resume`,
+  `loop_detected`, `session_agent_stuck`, `session_budget_exceeded` (P11),
+  `budget_exceeded`, `budget_overage` (P13).
 - **Offline verifier:** `python backend/scripts/verify_ledger.py <file.jsonl>
   --pubkey <hex>` checks genesis, chain, hashes, signatures, seq monotonicity,
   terminal protection. Exit 0 = intact, 1 = tampered/broken.
@@ -389,3 +391,46 @@ storage the full key is never returned, logged, or rendered.
   (optional `since` ISO-8601 filter). Responses are masked-only.
 - Paths are SSOT fields in `config.py` (`master_key_path`, `vault_db_path`,
   `usage_db_path`).
+
+---
+
+## 13. Atomic budget reservations + envelopes (P13 addendum)
+
+Envelopes add scoped spend caps on top of the per-session resource budgets (§3),
+which remain independent safeguards.
+
+- `budgets/envelopes.py`: `BudgetEnvelope` (scope ∈ {global, user, credential,
+  session}, scope_id, optional limits max_tokens / max_cost_usd / max_requests /
+  max_wall_clock_seconds / max_agent_steps, alert_thresholds warn/throttle/kill).
+  `BudgetManager` (SQLite at `BUDGETS_DB_PATH`; tables envelopes, reservations,
+  envelope_usage, usage_history; read-side reporting split into
+  `budgets/reporting.py` for the 400-line rule).
+- `check_and_reserve(session_ctx, est_tokens, est_cost)`: collects applicable
+  envelopes (session → credential → user → global), computes
+  available = limit − used − unexpired pending, and either returns
+  `exceeded=True` naming the tightest envelope or inserts reservation rows for
+  ALL applicable envelopes in ONE `BEGIN IMMEDIATE` transaction — concurrent
+  callers can never jointly exceed a limit. Reservations expire after
+  `BUDGET_RESERVATION_TTL_SECONDS` (120 s) and are purged lazily.
+- `reconcile(reservation_id, actual_tokens, actual_cost)` moves the reservation
+  into usage (requests +1) and appends history; actual > estimate is evidenced
+  as ledger event `budget_overage` (severity warn). `release(reservation_id)`
+  deletes without usage (failed/cancelled calls).
+- Enforcement split: **tokens/cost/requests** → gateway reservation path
+  (`InferenceGateway.call` estimates input + max_tokens, reserves BEFORE any
+  provider call or key decryption, reconciles with provider-reported usage,
+  releases on every exception path). **wall_clock/agent_steps** → governor tick
+  check each 500 ms loop (no reservations); checked before the loop hard-stop
+  so BUDGET_EXCEEDED wins over AGENT_STUCK.
+- On exceed: `BudgetExceededError(envelope)` → session end-state
+  `BUDGET_EXCEEDED` (distinct from INFERENCE_FAILED / AGENT_STUCK / KILLED's
+  verified-termination semantics); ledger event `budget_exceeded` carries the
+  envelope scope + numbers. `get_status` exposes limit/used/pending/available;
+  `forecast_exhaustion(scope, scope_id, burn_rate)` returns the projected
+  exhaustion time at a USD/second burn rate (None without a cost limit).
+- API (operator-only): `POST/GET /api/budgets`,
+  `DELETE /api/budgets/{scope}/{scope_id}`, `GET /api/budgets/status`
+  (limit/used/pending/available/forecast), `GET /api/budgets/{scope}/{scope_id}/usage`
+  (history + active reservations).
+- User scope is keyed by session role (operator/guest) on this single-operator
+  deployment. Paths/TTL are SSOT fields in `config.py`.

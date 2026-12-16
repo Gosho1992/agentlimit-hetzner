@@ -76,6 +76,21 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
       backend memory only; sandbox env contains no key material; ledger free of
       key material after kill. (2 real-Docker e2e tests passed 2026-12-16)
 
+## P13 extensions (atomic budgets)
+
+- [x] 14. Budget envelopes (global/user/credential/session) with atomic
+      check_and_reserve: one BEGIN IMMEDIATE transaction across all applicable
+      envelopes; 10-way concurrency test proves exactly 6 of 10 $0.15
+      reservations succeed against $1.00.
+- [x] 15. Gateway reservation wiring: reserve before any provider call,
+      reconcile with provider usage, release on failure; overage evidenced as
+      budget_overage (warn). BUDGET_EXCEEDED end-state + budget_exceeded ledger
+      event with envelope scope + numbers.
+- [x] 16. Engine-tick enforcement of wall_clock/agent_steps envelopes;
+      BUDGET_EXCEEDED wins over AGENT_STUCK during an active loop (both signals
+      in the ledger). Operator-only budgets API (CRUD/status/usage/forecast).
+      (11 unit + 3 real-Docker enforcement tests passed 2026-12-16)
+
 ## Phase log
 
 | Phase | Status | Commit | Notes |
@@ -92,3 +107,4 @@ Mandatory fixes F1–F8 are tracked separately; they are non-negotiable.
 | P10 | PASS | P10 commit | bash -n via Git bash OK; day1_gate --dev GATE PASS (12 checks, 3 honest WARN: docker/llm absent) |
 | P11 | PASS | P11 commit | loop & no-progress detection: 11 detector unit tests + 4 real-Docker loop-governance integration tests; full suite 112 passed; tsc + vite build green; SPEC §11 addendum |
 | P12 | PASS | 8f1431c | BYOK vault + usage metering: 18 unit tests + 2 real-Docker BYOK e2e tests; full suite 132 passed, 0 skips; SPEC §12 addendum |
+| P13 | PASS | P13 commit | atomic budget reservations + envelopes: 11 unit tests + 3 real-Docker enforcement tests; full suite 146 passed, 0 skips; SPEC §13 addendum |

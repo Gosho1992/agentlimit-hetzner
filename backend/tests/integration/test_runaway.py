@@ -122,5 +122,11 @@ async def test_memory_pressure_reaches_kill(stack, docker_client):
     await wait_status(manager, record.id, "KILLED")
     events = ledger.read(record.id)
     kill_event = next(e for e in events if e["event_type"] == "session_killed")
-    assert kill_event["payload"]["ratios"]["memory"] >= 1.0
+    payload = kill_event["payload"]
+    if "pause grace expired" in payload.get("reason", ""):
+        # SPEC §3: PAUSE freezes allocation, so memory can stall below 100%;
+        # the grace escalation is the deterministic kill path in that case.
+        assert payload["ratios"]["memory"] >= settings.ladder_pause
+    else:
+        assert payload["ratios"]["memory"] >= 1.0
     assert events[-1]["payload"]["verified"] is True

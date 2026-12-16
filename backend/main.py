@@ -14,7 +14,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend.api import auth, credentials, evidence, health, sessions
+from backend.api import auth, budgets, credentials, evidence, health, sessions
+from backend.budgets.envelopes import BudgetManager
 from backend.config import PROJECT_ROOT, settings
 from backend.credentials.vault import CredentialVault
 from backend.evidence.ledger import EvidenceLedger, SigningKey
@@ -35,13 +36,14 @@ async def lifespan(app: FastAPI):
     adapter = LLMAdapter(settings)
     vault = CredentialVault(settings.vault_db_file, settings.master_key_file, settings)
     usage_db = UsageDB(settings.usage_db_file)
-    gateway = InferenceGateway(vault, usage_db, settings)
+    budget_manager = BudgetManager(settings.budgets_db_file, ledger=ledger, cfg=settings)
+    gateway = InferenceGateway(vault, usage_db, settings, budget_manager=budget_manager)
     runtime = None
     try:
         runtime = HardenedDockerRuntime(settings)
     except Exception as exc:
         log.warning("Docker runtime unavailable at startup: %s", exc)
-    manager = SessionManager(runtime, ledger, settings)
+    manager = SessionManager(runtime, ledger, settings, budgets=budget_manager)
     manager.set_agent_runner(lambda mgr, rec: run_agent_session(mgr, rec, adapter, gateway))
     await manager.start()
 
@@ -50,6 +52,7 @@ async def lifespan(app: FastAPI):
     app.state.adapter = adapter
     app.state.vault = vault
     app.state.usage_db = usage_db
+    app.state.budgets = budget_manager
     app.state.gateway = gateway
     app.state.runtime = runtime
     app.state.manager = manager
@@ -87,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions.router)
     app.include_router(evidence.router)
     app.include_router(credentials.router)
+    app.include_router(budgets.router)
 
     dist = PROJECT_ROOT / "frontend" / "dist"
     if dist.exists():

@@ -41,7 +41,10 @@ async def handle_governor_event(manager, record, event_type: str, payload: dict)
             record.status = terminal_state
             record.clean = False
             record.revoked.set()
-            event = "session_agent_stuck" if terminal_state == "AGENT_STUCK" else "session_killed"
+            event = {
+                "AGENT_STUCK": "session_agent_stuck",
+                "BUDGET_EXCEEDED": "session_budget_exceeded",
+            }.get(terminal_state, "session_killed")
             await manager.ledger.append(record.id, event, payload)
             record.terminal_recorded = True
         elif level == "PAUSE":
@@ -79,3 +82,8 @@ async def handle_governor_event(manager, record, event_type: str, payload: dict)
         if record.status not in TERMINAL_STATES and not record.terminal_recorded:
             await manager.ledger.append(record.id, "loop_detected", payload)
         manager.broadcast(record, "loop_detected", payload)
+        return
+    if event_type in ("budget_exceeded", "budget_overage"):
+        if record.status not in TERMINAL_STATES and not record.terminal_recorded:
+            await manager.ledger.append(record.id, event_type, payload)
+        manager.broadcast(record, event_type, payload)

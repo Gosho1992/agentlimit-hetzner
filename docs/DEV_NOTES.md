@@ -202,6 +202,48 @@ Environment / deviations:
 - Test settings pin all LLM fields (machine-level LLM_* env vars still override
   .env via pydantic; user env untouched).
 
+## P13 — atomic budget reservations + envelopes (2026-12-16)
+
+New: `budgets/envelopes.py` (models + transactional core), `budgets/reporting.py`
+(read-side mixin: status/forecast/history — split to honor the 400-line rule),
+`api/budgets.py`, `tests/unit/test_budgets.py`,
+`tests/integration/test_budget_enforcement.py`. Gateway reserves before any
+provider call and reconciles/releases; governor tick enforces wall_clock/
+agent_steps envelopes (checked before the loop hard-stop so BUDGET_EXCEEDED
+wins over AGENT_STUCK); `SessionRecord.agent_steps` counts orchestrator steps.
+SPEC §13 addendum.
+
+Results: unit gate **11 passed** (incl. asyncio.gather of 10 × $0.15 against a
+$1.00 envelope → exactly 6 succeed, 4 exceeded, used+pending ≤ 1.00);
+real-Docker enforcement gate **3 passed**; full suite **146 passed, 0 skips**.
+
+Design notes / deviations:
+- Atomicity: one `BEGIN IMMEDIATE` SQLite transaction per check_and_reserve
+  (isolation_level=None, busy_timeout 10 s) reads used + unexpired pending and
+  inserts rows for ALL applicable envelopes together; concurrent writers
+  serialize, so joint over-reservation is impossible. Reservation TTL 120 s
+  (SSOT), expired rows purged lazily inside the next transaction.
+- One reservation id spans all applicable envelope rows (PK id+envelope_id);
+  reconcile/release act on the whole group. usage_history rows provide the
+  /usage endpoint's history.
+- Overage (actual > estimate) is evidenced as ledger event `budget_overage`
+  (severity warn); it does not retroactively kill — the next reservation sees
+  the committed usage and refuses.
+- User scope is keyed by session role (operator/guest): single-operator
+  deployment, no user accounts exist.
+- Test-harness fix (product unaffected): `test_memory_pressure_reaches_kill`
+  asserted kill-time memory ratio ≥ 1.0, but SPEC §3's pause-grace path can
+  legitimately kill at ≥ 0.95: PAUSE freezes allocation below 100% and the 10 s
+  grace escalates to KILL. Observed live (ledger reason "pause grace expired
+  without operator resume", ratio 0.9503). The test now accepts both
+  spec-compliant paths (ladder kill ≥ 1.0, or pause-grace kill ≥ ladder_pause);
+  verified-termination assertion unchanged. Re-ran green twice.
+- Integration determinism: session envelopes can only be created after the sid
+  exists, so the fake provider gates its FIRST response until the envelope is
+  installed; assertions tolerate the first call predating the envelope. The
+  loop-vs-budget test paces responses 0.6 s so the no_progress stall (0.5 s)
+  fires on action 2/3 before the envelope refuses the next reservation.
+
 ## Notes
 
 - `bash` is not guaranteed on Windows. P10's `bash -n deploy/install_hetzner.sh`

@@ -11,9 +11,15 @@ import json
 import re
 import time
 
+from backend.budgets.envelopes import BudgetExceededError
 from backend.governance.actions import ActionRecord, fingerprint
 from backend.governance.thresholds import UsageCounters
-from backend.inference.adapter import InferenceError, InferenceResult, LLMAdapter
+from backend.inference.adapter import (
+    InferenceError,
+    InferenceResult,
+    LLMAdapter,
+    estimate_prompt_tokens,
+)
 from backend.inference.pricing import estimate_cost
 from backend.runtime.base import RuntimeGoneError
 from backend.sessions import TERMINAL_STATES, SessionManager, SessionRecord
@@ -53,8 +59,6 @@ def parse_action(text: str) -> dict | None:
     return None
 
 
-def _prompt_token_estimate(messages: list[dict]) -> int:
-    return max(64, sum(len(m.get("content", "")) for m in messages) // 4)
 
 
 async def run_agent_session(
@@ -79,7 +83,8 @@ async def run_agent_session(
         for _step in range(MAX_STEPS):
             if record.revoked.is_set():
                 return
-            prompt_est = _prompt_token_estimate(messages)
+            record.agent_steps += 1
+            prompt_est = estimate_prompt_tokens(messages)
             reserved_dollars = estimate_cost(
                 model, provider, prompt_est, CALL_MAX_TOKENS
             )
@@ -104,10 +109,18 @@ async def run_agent_session(
                 record.inference_in_flight = True
                 if byok:
                     result: InferenceResult = await gateway.call(
-                        record.id, record.credential_id, messages, max_tokens=CALL_MAX_TOKENS
+                        record.id, record.credential_id, messages,
+                        max_tokens=CALL_MAX_TOKENS, user_id=record.role,
                     )
                 else:
                     result = await adapter.complete(messages, max_tokens=CALL_MAX_TOKENS)
+            except BudgetExceededError as exc:
+                record.inference_in_flight = False
+                await ledger.append(record.id, "budget_exceeded", exc.numbers)
+                await manager.finish(
+                    record, "BUDGET_EXCEEDED", clean=False, error=str(exc)
+                )
+                return
             except InferenceError as exc:
                 record.inference_in_flight = False
                 await ledger.append(

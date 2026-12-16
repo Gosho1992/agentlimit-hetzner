@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     vault_db_path: str = "data/vault/credentials.db"
     usage_db_path: str = "data/usage/usage.db"
 
+    # Atomic budget reservations + envelopes (P13).
+    budgets_db_path: str = "data/budgets/budgets.db"
+    budget_reservation_ttl_seconds: float = 120.0
+
     @property
     def is_linux(self) -> bool:
         return platform.system() == "Linux"
@@ -141,6 +145,10 @@ class Settings(BaseSettings):
     @property
     def usage_db_file(self) -> Path:
         return self._resolve(self.usage_db_path)
+
+    @property
+    def budgets_db_file(self) -> Path:
+        return self._resolve(self.budgets_db_path)
 
     def public_defaults(self) -> dict:
         """SSOT payload served at /api/defaults and consumed by the frontend."""

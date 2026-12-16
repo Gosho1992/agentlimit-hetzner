@@ -88,6 +88,11 @@ PROVIDER_DEFAULTS: dict[str, tuple[str, str]] = {
 KEY_REQUIRED = frozenset({"openai", "qwen", "anthropic", "openrouter"})
 
 
+def estimate_prompt_tokens(messages: list[dict]) -> int:
+    """Conservative pre-call estimate (~4 chars/token, floor 64) for reservations."""
+    return max(64, sum(len(m.get("content", "")) for m in messages) // 4)
+
+
 class LLMAdapter:
     def __init__(
         self,

@@ -40,6 +40,9 @@ class Governor:
         record_event,
         cfg: Settings | None = None,
         sample_ms: int | None = None,
+        budget_manager=None,
+        session_ctx: dict | None = None,
+        steps_source=None,
     ):
         self.session_id = session_id
         self.runtime = runtime
@@ -48,6 +51,9 @@ class Governor:
         self.usage_source = usage_source
         self.record_event = record_event
         self.cfg = cfg or default_settings
+        self.budget_manager = budget_manager
+        self.session_ctx = session_ctx
+        self.steps_source = steps_source
         self.sample_ms = sample_ms if sample_ms is not None else self.cfg.governor_sample_ms
         self.status = "RUNNING"
         self.level_index = 0
@@ -103,6 +109,35 @@ class Governor:
             self.last_ratios = ratios
             ratio = max_ratio(ratios)
             await self.record_event("usage", {"ratios": ratios, "max_ratio": ratio})
+            if self.budget_manager is not None and self.session_ctx:
+                # P13: wall_clock / agent_steps envelopes are enforced here on
+                # the tick (deterministic; no reservations). Checked before the
+                # loop hard-stop so BUDGET_EXCEEDED wins over AGENT_STUCK.
+                wall = self.handle.wall_seconds()
+                steps = self.steps_source() if self.steps_source else 0
+                await self.budget_manager.record_time_usage(self.session_ctx, wall, steps)
+                exceeded = await self.budget_manager.check_envelope_limits(
+                    self.session_ctx, wall, steps
+                )
+                if exceeded is not None:
+                    await self.record_event(
+                        "budget_exceeded",
+                        {
+                            "scope": exceeded.scope,
+                            "scope_id": exceeded.scope_id,
+                            "wall_seconds": round(wall, 3),
+                            "steps": steps,
+                            "max_wall_clock_seconds": exceeded.max_wall_clock_seconds,
+                            "max_agent_steps": exceeded.max_agent_steps,
+                        },
+                    )
+                    await self._apply(
+                        "KILL",
+                        f"BUDGET_EXCEEDED: {exceeded.id} wall_clock/agent_steps limit",
+                        ratios,
+                        terminal_state="BUDGET_EXCEEDED",
+                    )
+                    return
             stall = self.loop_detector.stall_seconds()
             if stall >= self.cfg.loop_hard_stop_seconds and self.loop_detector.stall_tokens > 0:
                 await self._apply(
