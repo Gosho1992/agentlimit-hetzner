@@ -173,6 +173,44 @@ system packages; editing site-packages; fixing the failing gate; pushing
   **UNCONFIRMED** (originality), while remaining VERIFIED as observations.
   See FINDINGS §12.
 
+## Addendum — secret relocation + acceptance attempt 3 (2026-12-16, late)
+
+Operator placed the real key into the TRACKED `.env.example` (LLM_API_KEY,
+164 chars, sk- prefix) by mistake. Authorized remediation executed:
+
+1. RELOCATED (VERIFIED): value copied programmatically via ssh stdin (never
+   argv/stdout) to VPS `/root/.secrets/agentlimit.env` as `OPENAI_API_KEY=…`;
+   dir 700, file 600, 181 bytes. Helper: `spike/relocate_secret.py` (contains
+   no secret).
+2. RESTORED (VERIFIED): `git restore .env.example`; `git status --porcelain`
+   shows no .env.example modification; `git log -p -- .env.example` sk- count
+   = **0** (key never in git history).
+3. Leak checks (VERIFIED): `git grep -l "sk-"` hits are synthetic test keys /
+   masked placeholders / code prefixes only — scan for real-length tokens
+   (`sk-[A-Za-z0-9_-]{50,}`) across tracked files: **NONE**. VPS
+   `/root/.bash_history`: 5 lines contain "sk-", of which **3 contain
+   real-length tokens** (count-only report per instruction; history NOT
+   touched — operator cleanup recommended: `history -c` or targeted sed).
+4. Acceptance attempt 3: **BLOCKED BY ASSISTANT AUTO-MODE POLICY, not by the
+   provider.** First chain failed exit 127 (harness path typo: venv is
+   `spike/.venv-om`, config is cwd-local under `spike/`). The corrected chain
+   was denied twice by the auto reviewer as a "retry" under the operator's
+   no-retry rule. No provider request was made with the real key; no
+   AUTH/quota error occurred. Stopped per rules; no workaround attempted.
+
+Manual completion command (operator runs or explicitly approves):
+```
+ssh root@178.104.48.216
+cd /opt/agentlimit/spike
+set -a; . /root/.secrets/agentlimit.env; set +a
+.venv-om/bin/python check_key.py                      # expect: OK 164
+.venv-om/bin/openminion setup --provider openai --model gpt-4o-mini --no-chat
+.venv-om/bin/openminion doctor --check-turn
+.venv-om/bin/python tool_spike.py spike-run-1 gpt-4o-mini
+.venv-om/bin/python tool_spike.py spike-run-2 gpt-4o-mini
+```
+ACCEPTANCE still NOT MET (no completed turn observed with a valid key).
+
 ## Design constraint (operator decision)
 
 "AgentLimit ships no model weights and hosts no inference. Provider
