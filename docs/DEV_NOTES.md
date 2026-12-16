@@ -340,6 +340,30 @@ snapshot) still pending from the operator.
   1 WARN llm_health cold-model timeout — dev warning by design); full suite
   162 passed, 0 skips.
 
+## P16 execution — 22.04 adaptation (2026-12-16)
+
+First installer run on the VPS aborted at apt (exit 100): the box is **Ubuntu
+22.04**, not the assumed fresh 24.04, with Docker already installed from the
+docker.com repo (`containerd.io : Conflicts: containerd` when requesting
+docker.io) and two unrelated nginx sites (anchorcv, opening-act). Box left
+untouched by the failed run (atomic apt failure; only the upload existed).
+Operator chose "Adapt installer to 22.04":
+- OS guard accepts 22.04/24.04.
+- Docker: keep an existing healthy daemon; else docker-ce when the docker.com
+  repo is present; else docker.io.
+- Python: python3.12 if present (noble), else python3.11 if present, else
+  deadsnakes PPA + python3.11 (jammy). Supersedes the "system 3.12" pre-flight
+  decision for this box (3.11 via deadsnakes).
+- Other nginx sites preserved (installer only adds agentlimit + removes the
+  stock `default` site if present).
+- STEP 1 clean completed before this: old /root/agentlimit (204M),
+  /var/lib/agentlimit (8.5M), /root/agentlimit-code.tar.gz archived to laptop
+  archive/hetzner-old/ (verified: 4392/70/181 entries) then deleted; journals
+  vacuumed (3.6G freed); disk 24G→28G available; inventory empty.
+- Upload manifest gate: 113/113 files (111 tracked minus .qwen/settings.json
+  intentionally excluded, plus 3 frontend/dist files); no .env/.master.key/
+  *.db on server.
+
 ## Notes
 
 - `bash` is not guaranteed on Windows. P10's `bash -n deploy/install_hetzner.sh`

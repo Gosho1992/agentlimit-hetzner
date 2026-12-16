@@ -4,8 +4,9 @@
 # Safe to re-run: every step guards on existing state.
 # Secrets: ACCESS_TOKEN / signing key / vault master key are generated into
 # /etc/agentlimit (0600). Only file paths + key fingerprints are ever printed.
-# Python: system 3.12 on Ubuntu 24.04 (code is 3.11+ compatible; verified on
-# 3.13 locally). No deadsnakes PPA needed. See docs/DEPLOY_HETZNER.md.
+# Python: system 3.12 on Ubuntu 24.04; deadsnakes 3.11 on 22.04 (code is
+# 3.11+ compatible; verified on 3.13 locally). See docs/DEPLOY_HETZNER.md.
+# Docker: an existing healthy daemon (e.g. docker.com repo) is kept as-is.
 set -euo pipefail
 
 APP_DIR=/opt/agentlimit
@@ -22,15 +23,37 @@ fi
 
 # shellcheck disable=SC1091
 . /etc/os-release
-if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "24.04" ]]; then
-  log "WARNING: tested on Ubuntu 24.04; detected ${ID:-?} ${VERSION_ID:-?}"
+if [[ "${ID:-}" != "ubuntu" || ! "${VERSION_ID:-}" =~ ^(22\.04|24\.04)$ ]]; then
+  log "WARNING: tested on Ubuntu 22.04/24.04; detected ${ID:-?} ${VERSION_ID:-?}"
 fi
 
-log "1/10 apt packages (docker, apparmor, nginx, system python3=3.12)"
+log "1/10 apt packages (apparmor, nginx, python) + docker decision"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y docker.io apparmor apparmor-utils nginx curl ca-certificates \
-  python3 python3-venv python3-pip rsync
+apt-get install -y apparmor apparmor-utils nginx curl ca-certificates rsync \
+  software-properties-common
+
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  log "docker daemon already present and healthy; keeping existing installation"
+elif grep -rqs download.docker.com /etc/apt/sources.list.d/; then
+  apt-get install -y docker-ce docker-ce-cli containerd.io
+else
+  apt-get install -y docker.io
+fi
+
+if command -v python3.12 >/dev/null 2>&1; then
+  PYTHON_BIN=python3.12
+  apt-get install -y python3.12-venv
+elif command -v python3.11 >/dev/null 2>&1; then
+  PYTHON_BIN=python3.11
+  apt-get install -y python3.11-venv
+else
+  add-apt-repository -y ppa:deadsnakes/ppa
+  apt-get update -y
+  apt-get install -y python3.11 python3.11-venv
+  PYTHON_BIN=python3.11
+fi
+log "python: $PYTHON_BIN ($($PYTHON_BIN --version 2>&1))"
 
 log "2/10 docker daemon + AppArmor profile (enforced)"
 systemctl enable --now docker
@@ -62,9 +85,9 @@ mkdir -p "$APP_DIR/data/ledger" "$APP_DIR/data/keys" \
          "$APP_DIR/data/vault" "$APP_DIR/data/usage" "$APP_DIR/data/budgets"
 chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR"
 
-log "5/10 python3 (3.12) venv + dependencies (incl. cryptography for the vault)"
+log "5/10 $PYTHON_BIN venv + dependencies (incl. cryptography for the vault)"
 if [[ ! -x "$APP_DIR/.venv/bin/python" ]]; then
-  sudo -u "$SERVICE_USER" python3 -m venv "$APP_DIR/.venv"
+  sudo -u "$SERVICE_USER" "$PYTHON_BIN" -m venv "$APP_DIR/.venv"
 fi
 sudo -u "$SERVICE_USER" "$APP_DIR/.venv/bin/python" -m pip install --upgrade pip >/dev/null
 sudo -u "$SERVICE_USER" "$APP_DIR/.venv/bin/python" -m pip install -r "$APP_DIR/requirements.txt"

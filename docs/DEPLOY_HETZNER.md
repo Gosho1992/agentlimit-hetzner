@@ -198,6 +198,12 @@ E7. Install: bash deploy/install_hetzner.sh (placeholders only, no LLM key);
     gates: is-active agentlimit; nginx :80; /ready profile hetzner_docker;
     day1_gate --prod; cgroup controllers; aa-status enforce; live container
     hardening; master key 0600; budgets DB initialized.
+    ACTUAL (2026-12-16): box is Ubuntu 22.04 (not 24.04), Docker already
+    installed from docker.com repo, nginx serves other sites (anchorcv,
+    opening-act — preserved). Operator chose ADAPT: installer keeps the
+    healthy docker daemon, uses deadsnakes Python 3.11 on jammy (3.12 system
+    on noble), preserves other nginx sites. llm_health gates stay red until
+    E8 (human key step), then re-run for full green.
 E8. HUMAN KEY STEP: stop, print "FILL LLM_API_KEY NOW", wait for "key filled".
 E9. Acceptance: demo_runaway (real cgroup path), demo_loop, demo_budget,
     demo_retry_loop (spend <= $0.25), server_probe pack -> local verify +
