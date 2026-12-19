@@ -308,3 +308,62 @@ commands + output in the sections above.
 - Deliverables: spike/PHASE1_REPORT.md (full A-F), spike/ARCHITECTURE_NOTE.md,
   this FINDINGS.md, tool_spike.py + helpers. Committed on cortensor-openminion.
 - STOPPED per operator instruction ("Nothing further tonight").
+
+## 14. Phase 2/3 additions (2026-12-17)
+
+- [DUPLICATE(#1225)] POWER_USER hard-deny despite approval. Observed on 0.1.25
+  (Phase 2 run 1, p2-spike-1): `@tool(min_scope="POWER_USER")` +
+  `approval_callback` returning True → tool never executed, `tool_errors: 2`,
+  run_state `completed`, model answered by manual math. Root cause VERIFIED in
+  0.1.25 source: `modules/tool/registry/runtime.py:70-76` (`policy_for`) adds
+  `tool.execute.elevated` to required scopes for POWER_USER/UI_AUTOMATION;
+  `modules/policy/runtime/security.py:520-540` (`default_internal_actor`) holds
+  `tool.execute` but not the elevated scope → hard `missing_tool_scope` DENY;
+  `modules/tool/sidecars.py:194`
+  (`maybe_allow_denied_call_with_operator_approval`) lets approval override
+  ONLY require_approval decisions, never hard scope denies. No Agent-API
+  config grants the elevated scope. CONFIRMED on tracker 2026-12-17 by direct
+  fetch of https://github.com/openminion/openminion/issues/1225 (open,
+  `area:approvals` / `status:maintainer-investigation`, opened 2026-12-16
+  against 0.1.26/0.1.27): same signature — approval True, `missing_tool_scope`,
+  run `completed`; maintainer position: confirmation ≠ scope authorization, no
+  scope-grant API approved. NOT ORIGINAL. Note: #1225 flags that apps
+  relabeling exec tools WRITE_SAFE "understate risk"; our mitigation is that
+  the real boundary is the HardenedDockerRuntime sandbox (network=none,
+  read-only rootfs, cap_drop=ALL, seccomp, nobody) + per-call confirmation +
+  signed ledger, and the relabeling is documented, not hidden.
+- [ORIGINAL] Terminal-lock: AgentLimit's EvidenceLedger refuses to reuse a
+  terminal session_id. Current source (re-read 2026-12-17 after a mid-session
+  update of backend/evidence/ledger.py): `LedgerError(Exception)` at line 33;
+  `append` raises `LedgerError("session ... is terminal; cannot append
+  '<event_type>'")` at lines 108-109 once a TERMINAL_EVENTS record exists
+  (only `termination_verification` is allowed post-terminal). An earlier
+  revision raised ValueError; the citation here supersedes it. LIVE evidence
+  REPORTED by operator (p3-kill-1 run, 2026-12-17): the post-kill `usage`
+  probe was blocked with exactly `LedgerError: session p3-kill-1 is terminal;
+  cannot append 'usage'` — the lock works; the test harness crashed because
+  it caught ValueError (wrong class). FIXED in spike/governor_kill_test.py:
+  probe now catches LedgerError and reports
+  `terminal_lock_blocked_post_kill_write`; governor is stopped BEFORE the
+  terminal append (production finish() convention) so sample ticks cannot
+  race post-terminal writes. This is AgentLimit backend behavior, not an
+  OpenMinion issue — tracker check not applicable.
+- [REPORTED — partial, rerun pending] Cancellation semantics of governor kill
+  + `cancel_event` vs an in-flight OpenMinion run. Operator-reported p3-kill-1
+  output (2026-12-17): `[manual_kill] level=KILL applied=True verified=True
+  cgroup_gone=True`; `[cancel] run_returned=True cancel_event_was_set=True`;
+  `[ledger] 34 records: hash chain + Ed25519 signatures OK`. p3-kill-2 rerun
+  (operator-reported): `[PASS] run_stopped_after_kill`;
+  `[FAIL] no_exec_after_kill` with `exec_count_at_kill=0 exec_count_now=1
+  refused_after_kill=0`. Diagnosis (VERIFIED in harness source): the FAIL was
+  a harness measurement bug, NOT a governance failure — exec_count counts
+  COMPLETIONS, and the kill-interrupted in-flight exec completes after the
+  kill (0 -> 1); no new execution was attempted (refused=0 because the
+  cancelled run never asked again). FIXED: bridge now tracks exec STARTS
+  (exec_started, incremented before exec_code); the check compares
+  starts-at-kill vs starts-now, so it still FAILs on a genuine post-kill
+  execution but not on the interrupted one. Neither auto-pass nor a
+  trivially-true refused>=0 check was used — the assertion keeps its teeth.
+  Kill→return latency, run_state/stats and the full 8-check verdict pending
+  from the p3-kill-3 rerun. No governance discrepancy observed so far —
+  nothing faked, nothing claimed VERIFIED beyond operator pastes.

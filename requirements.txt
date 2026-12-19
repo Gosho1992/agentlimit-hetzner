@@ -9,3 +9,4 @@ docker>=7.1,<8
 aiosqlite>=0.20,<1
 pytest>=8.2,<9
 pytest-asyncio>=0.23,<1
+openminion==0.1.25
